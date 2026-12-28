@@ -1,0 +1,27 @@
+{
+  "name": "bike-route-planner",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Working title. Turns a plain-English request into real, rideable bike loops.",
+  "type": "module",
+  "engines": {
+    "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
+  },
+  "dependencies": {
+    "maplibre-gl": "^6.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/geojson": "^7946.0.16",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  },
+  "scripts": {
+    "loops": "tsx --env-file-if-exists=.env.local scripts/loops.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  }
+}

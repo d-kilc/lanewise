@@ -1,0 +1,23 @@
+# dependencies
+node_modules/
+
+# secrets: only .env.example is ever committed
+.env
+.env.*
+!.env.example
+
+# build and test output
+.next/
+out/
+dist/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+next-env.d.ts
+
+# raw routing-engine responses, re-creatable with `npm run loops`
+.cache/
+
+.vercel/
+.DS_Store

@@ -1,0 +1,40 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [8.68149, 49.41461, 114.0],
+          [8.6823, 49.41521, 115.0],
+          [8.68311, 49.4158, 117.5],
+          [8.68402, 49.41655, 118.0],
+          [8.68517, 49.41742, 121.0]
+        ]
+      },
+      "properties": {
+        "ascent": 7.0,
+        "descent": 0.0,
+        "summary": { "distance": 412.3, "duration": 95.1 },
+        "segments": [
+          {
+            "distance": 412.3,
+            "duration": 95.1,
+            "steps": [
+              { "distance": 170, "duration": 40, "type": 11, "instruction": "Head north", "name": "Quinckestraße", "way_points": [0, 2] },
+              { "distance": 242.3, "duration": 55.1, "type": 0, "instruction": "Turn left", "name": "-", "way_points": [2, 4] }
+            ]
+          }
+        ],
+        "extras": {
+          "surface": { "values": [[0, 2, 3], [2, 3, 10], [3, 4, 0]], "summary": [] },
+          "waytypes": { "values": [[0, 1, 1], [1, 2, 2], [2, 4, 6]], "summary": [] },
+          "waycategory": { "values": [[0, 4, 0]], "summary": [] },
+          "steepness": { "values": [[0, 4, 1]], "summary": [] }
+        },
+        "way_points": [0, 4]
+      }
+    }
+  ]
+}
