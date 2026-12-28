@@ -11,13 +11,14 @@ import { NO_CHANGE } from '../plan/from';
 import { DEFAULT_SPEED_KMH } from '../plan/length';
 import type { Letter } from '../plan/result';
 import type { RideChange } from '../plan/change';
+import { keepCurrent, readCurrent } from '../saved/current';
 import { toSavedRide } from '../saved/types';
 import { ChangeBar } from './change';
 import { downloadGpx } from './download';
 import { HowPlanned } from './how';
 import { RouteMap } from './map';
 import type { MapHandle } from './map';
-import { PHONE, useMedia } from './media';
+import { PHONE, SHORT, useMedia } from './media';
 import { ChoosePlace, ChooseRoad, ProblemNotice, Progress } from './notices';
 import { Picked } from './picked';
 import type { Pick, Section } from './picked';
@@ -47,6 +48,8 @@ export function Planner({
   const [units, setUnits] = useState<Units>('km');
   const [hoverM, setHoverM] = useState<number | null>(null);
   const phone = useMedia(PHONE);
+  /** Where the map has no height to spare, the climb profile goes with the results. */
+  const inPanel = useMedia(SHORT) || phone;
   const map = useRef<MapHandle>(null);
   const results = useRef<HTMLDivElement>(null);
 
@@ -66,6 +69,18 @@ export function Planner({
     [key],
   );
 
+  const { restore } = planner;
+  useEffect(() => {
+    const kept = readCurrent();
+    if (kept) restore(kept);
+  }, [restore]);
+  useEffect(() => {
+    // The first thing on screen is always an example, which says nothing about what was here before.
+    if (!shown || shown.key === 0) return;
+    const { trail, explanation, saved: opened } = shown;
+    keepCurrent(shown.example ? null : { ride: shown.ride, explanation, trail, selected, saved: opened });
+  }, [shown, selected]);
+
   const select = useCallback(
     (letter: Letter) => {
       setHoverM(null);
@@ -79,6 +94,7 @@ export function Planner({
 
   const { snap, setSnap, coveredPx, panel, handle } = useSheet();
   const { scroller, follow, release } = useFollow(results);
+  const resultsInView = useReached(results, scroller, listOpen);
   const toResults = () => {
     setSnap('half');
     if (phone) follow();
@@ -255,7 +271,7 @@ export function Planner({
                         )
                       }
                     >
-                      {phone && profile}
+                      {inPanel && profile}
                     </Results>
                     <HowPlanned shown={shown} units={units} />
                   </>
@@ -272,7 +288,7 @@ export function Planner({
           </footer>
         </div>
         {ready && ride && loop && (
-          <div className={styles.changeBar}>
+          <div className={styles.changeBar} data-early={!resultsInView || undefined}>
             <ChangeBar
               key={key}
               {...{ ride, loop, maxChars }}
@@ -313,7 +329,7 @@ export function Planner({
             />
           )}
         </div>
-        {!phone && profile && <div className={styles.dock}>{profile}</div>}
+        {!inPanel && profile && <div className={styles.dock}>{profile}</div>}
       </div>
     </main>
   );
@@ -343,6 +359,26 @@ function useFollow(results: RefObject<HTMLElement | null>) {
     following.current = false;
   }, []);
   return { scroller, follow, release };
+}
+
+/** True once `target` has come up past the middle of `scroller`. */
+function useReached(
+  target: RefObject<HTMLElement | null>,
+  scroller: RefObject<HTMLElement | null>,
+  /** Watches again when this changes, because the target may be another element by then. */
+  again: unknown,
+): boolean {
+  const [reached, setReached] = useState(false);
+  useEffect(() => {
+    if (!target.current) return;
+    const observer = new IntersectionObserver(([entry]) => setReached(entry!.isIntersecting), {
+      root: scroller.current,
+      rootMargin: '0px 0px -45% 0px',
+    });
+    observer.observe(target.current);
+    return () => observer.disconnect();
+  }, [target, scroller, again]);
+  return reached;
 }
 
 /** On a phone the panel is a sheet with three heights. Drag its handle, or press it. */

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { FEET_PER_METRE, formatClimb, formatDistance } from '../format';
 import type { Units } from '../format';
 import { METRES_PER_MILE } from '../plan/length';
@@ -35,6 +35,8 @@ export function Profile({
   onHover: (m: number | null) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  const hatch = useId();
+  const someUnknown = loop.calmShare.unknown >= 0.01;
   const [width, setWidth] = useState(640);
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => setWidth(Math.max(240, entry!.contentRect.width)));
@@ -120,6 +122,27 @@ export function Profile({
             height={PLOT.strip}
             className={styles.road}
           />
+          <pattern
+            id={hatch}
+            width="5"
+            height="5"
+            patternUnits="userSpaceOnUse"
+            patternTransform="rotate(45)"
+          >
+            <rect width="5" height="5" fill="#fff" />
+            <rect width="1.5" height="5" fill="#69748f" />
+          </pattern>
+          {someUnknown &&
+            stretchesOf(loop.calm, along, 'unknown').map((s) => (
+              <rect
+                key={`unknown-${s.from}`}
+                x={x(s.fromM)}
+                y={BASE + 4}
+                width={Math.max(1, x(s.toM) - x(s.fromM))}
+                height={PLOT.strip}
+                fill={`url(#${hatch})`}
+              />
+            ))}
           {(['moderate', 'busy'] as const).flatMap((calm) =>
             stretchesOf(loop.calm, along, calm).map((s) => (
               <rect
@@ -148,7 +171,12 @@ export function Profile({
       <p className={styles.key}>
         <span className={styles.busyKey} /> Busy road
         <span className={styles.moderateKey} /> Moderate
-        <span className={styles.quietKey} /> Quiet or not known
+        <span className={styles.quietKey} /> Quiet
+        {someUnknown && (
+          <>
+            <span className={styles.unknownKey} /> Not known
+          </>
+        )}
       </p>
     </figure>
   );

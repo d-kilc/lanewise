@@ -148,6 +148,8 @@ test('keeps off a road that was picked from the list', async ({ page }, info) =>
 
 test('keeps the ride when a change makes no sense', async ({ page }) => {
   await page.goto('/');
+  // On a phone the change box waits until there are results in view to change.
+  await page.getByRole('button', { name: 'Bath', exact: true }).click();
   const box = page.getByLabel('Change loop A in your own words');
   await box.fill('what is the capital of France');
   await page.getByRole('button', { name: 'Change', exact: true }).click();
@@ -174,6 +176,49 @@ test('saves a ride in the browser, and renames, opens and deletes it', async ({ 
   await expect(page.getByText('Deleted “Sunday lanes”.')).toBeVisible();
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByRole('button', { name: /^Sunday lanes/ })).toBeVisible();
+});
+
+test('keeps the ride when the page is reloaded', async ({ page }, info) => {
+  await page.goto('/');
+  const request = `${own(38, info)} km from Testford on quiet roads`;
+  await ask(page, request);
+  await expect(page.getByRole('heading', { name: request })).toBeVisible({ timeout: 15_000 });
+  await loops(page).nth(1).check({ force: true });
+  await page.reload();
+  await expect(page.getByRole('heading', { name: request })).toBeVisible();
+  await expect(loops(page).nth(1)).toBeChecked();
+  // An example is a fresh start, and isn't remembered.
+  await page.getByRole('button', { name: 'Utrecht' }).click();
+  await expect(page.getByRole('heading', { name: /^Example: 2 easy hours/ })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: /^Example: 40 km/ })).toBeVisible();
+});
+
+test('fits every window, with the main button and the map’s buttons in reach', async ({ page }) => {
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [667, 375],
+    [844, 390],
+    [820, 1180],
+    [1024, 768],
+    [1920, 1080],
+  ] as const) {
+    // prettier-ignore
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'Zoom in' })).toBeInViewport({ ratio: 1 });
+    const size = `${width} × ${height}`;
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), size).toBe(width);
+    // The panel scrolls by itself, so what sticks out of it doesn't widen the page.
+    const sticksOut = () => page.getByRole('table').evaluate((table) => table.scrollWidth - table.parentElement!.clientWidth); // prettier-ignore
+    expect(await sticksOut(), size).toBeLessThanOrEqual(0);
+    await page.getByText('mi', { exact: true }).click();
+    expect(await sticksOut(), `${size}, in miles`).toBeLessThanOrEqual(0);
+    // Nothing lies over the button that starts it all, once it is scrolled to.
+    await page.getByRole('button', { name: 'Plan my ride' }).click({ trial: true });
+    if (height > 560) await expect(page.getByRole('button', { name: 'Plan my ride' }), size).toBeInViewport({ ratio: 1 }); // prettier-ignore
+  }
 });
 
 test('says when a limit is reached, and keeps the examples working', async ({ page }) => {
@@ -240,4 +285,18 @@ test('fits a phone, with a sheet that opens and closes', async ({ page }, info) 
   await expect(working(page)).toBeInViewport();
   // And so must the comparison.
   await expect(page.getByRole('row', { name: /Loop B/ })).toBeInViewport({ timeout: 15_000 });
+});
+
+test('leads back from a wrong address, and may only load its own files and the map', async ({ page }) => {
+  const blocked: string[] = [];
+  page.on('console', (m) => {
+    if (/content security policy/i.test(m.text())) blocked.push(m.text());
+  });
+  const answer = await page.goto('/no-such-page');
+  expect(answer?.status()).toBe(404);
+  expect(answer?.headers()['content-security-policy']).toContain("default-src 'self'");
+  await page.getByRole('link', { name: 'Plan a ride' }).click();
+  await expect(loops(page)).toHaveCount(3);
+  await expect(page.locator('.maplibregl-canvas')).toBeVisible();
+  expect(blocked).toEqual([]);
 });

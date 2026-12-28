@@ -6,9 +6,9 @@ Lanewise turns a plain-English request, such as _"2 hours, mostly flat, quiet ro
 
 _A real request. The loops came from openrouteservice and OpenStreetMap a few seconds after it was typed._
 
-> **Status: work in progress, 4 of 5 milestones built.** You can type a request, compare loops, change them by chatting, download a GPX file and save rides. The app isn't online yet, and **Claude hasn't been used for real yet**: the code is written and tested against fake answers, but until a key is added a simple keyword reader stands in for it.
+> **Status: work in progress, 4 of 5 milestones built, and the fifth under way.** You can type a request, compare loops, change them by chatting, download a GPX file and save rides. The app isn't online yet, and **Claude hasn't been used for real yet**: the code is written and tested against fake answers, but until a key is added a simple keyword reader stands in for it.
 
-**Contents:** [What works today](#what-works-today) · [Using Lanewise](#using-lanewise) · [Architecture](#architecture) · [What happens to a request](#what-happens-to-a-request) · [How Claude is used](#how-claude-is-used) · [How a loop is made](#how-a-loop-is-made) · [How a ride is changed](#how-a-ride-is-changed) · [Stops and their descriptions](#stops-and-their-descriptions) · [How loops are judged](#how-loops-are-judged) · [Usage limits](#usage-limits) · [Place search](#place-search) · [When something fails](#when-something-fails) · [Privacy and security](#privacy-and-security) · [Run it yourself](#run-it-yourself) · [Testing](#testing) · [Key decisions](#key-decisions) · [Known limitations](#known-limitations) · [Credits](#credits)
+**Contents:** [What works today](#what-works-today) · [Using Lanewise](#using-lanewise) · [Architecture](#architecture) · [What happens to a request](#what-happens-to-a-request) · [How Claude is used](#how-claude-is-used) · [How a loop is made](#how-a-loop-is-made) · [How a ride is changed](#how-a-ride-is-changed) · [Stops and their descriptions](#stops-and-their-descriptions) · [How loops are judged](#how-loops-are-judged) · [Usage limits](#usage-limits) · [Place search](#place-search) · [When something fails](#when-something-fails) · [Privacy and security](#privacy-and-security) · [Run it yourself](#run-it-yourself) · [Testing](#testing) · [Evaluation](#evaluation) · [Key decisions](#key-decisions) · [Known limitations](#known-limitations) · [Credits](#credits)
 
 ## What works today
 
@@ -25,7 +25,9 @@ _A real request. The loops came from openrouteservice and OpenStreetMap a few se
 | GPX download, and rides saved in the browser                   | **Built**. Not yet opened in a cycling app            |
 | Claude reading requests and changes, and comparing loops       | **Built, not yet tested with the real service**       |
 | A public address                                               | Needs hosting accounts                                |
-| Design pass, evaluation, public release                        | Planned, milestone 5                                  |
+| Design pass                                                    | **Done**                                              |
+| Evaluation set                                                 | **Built**. Not yet run on Claude                      |
+| Public release                                                 | Last part of milestone 5                              |
 
 ## Using Lanewise
 
@@ -76,6 +78,7 @@ Stops appear as pins, and in a list with the distance at which you reach them. T
 ### Taking it with you
 
 - **Download GPX** gives you a standard route file for the loop you picked. Bike computers and apps such as Komoot can open these files. It includes heights and your stops.
+- **Reloading the page keeps your ride** for as long as the tab is open. Undo can't go back past the reload.
 - **Save** keeps the loop in this browser. **Saved** lists your rides, and you can rename, reopen, change or delete them there. Nothing is sent to a server, so they don't follow you to another device, and clearing the browser's data removes them.
 
 ### The review page
@@ -386,6 +389,7 @@ The search service reports full confidence even in poor matches. Asked for "the 
 | The browser's storage is full or blocked    | The app says the ride couldn't be saved, and the GPX download still works                          |
 | The connection drops after the loops arrive | The loops stay, and the browser fills in the plain comparison                                      |
 | The map can't load                          | The comparison and climb profile still work                                                        |
+| The page itself breaks                      | A short apology with a "Start again" button. Saved rides are kept                                  |
 | A service answers in an unexpected shape    | It is rejected. Every answer is checked before use                                                 |
 
 ## Privacy and security
@@ -397,6 +401,7 @@ The search service reports full confidence even in poor matches. Asked for "the 
 - Saved rides stay in the visitor's browser.
 - Each request writes one log line with its result, time, tokens and cost. The log has no field for the visitor's words, location or address, and a test checks that none of them appear.
 - The server route only answers the app's own page, so another website can't spend its budget.
+- The page may only load its own files and the map tiles. A content security policy blocks everything else, and other sites can't show the app inside a frame.
 - The app only ever uses the Claude key it is given. It ignores any personal sign-in on the computer it runs on.
 
 ## Run it yourself
@@ -425,6 +430,7 @@ Open http://localhost:3000. Without a Claude key, requests are read by a simple 
 | `npm run examples`                                          | Rebuilds the example rides, from saved routing answers. Add `-- --live` to fetch missing ones                                      |
 | `npm run loops`                                             | Makes loops for the test places and builds `review/out/index.html`. The first run is slow on purpose, to go easy on shared servers |
 | `npm run loops -- --places=bath,galway`                     | Only some places. `--engine=ors` or `brouter` picks an engine, and `--offline` uses saved answers only                             |
+| `npm run evaluate`                                          | Shows what the evaluation would cost, and calls nothing. See [Evaluation](#evaluation)                                             |
 | `npm run check`                                             | Every check and test except the browser tests, plus a production build                                                             |
 | `npm test`                                                  | Unit and server tests                                                                                                              |
 | `npm run test:browser`                                      | Browser tests. Needs Chrome, and `npm run dev` must be stopped first                                                               |
@@ -455,9 +461,40 @@ Open http://localhost:3000. Without a Claude key, requests are read by a simple 
 - **The server route:** the whole path from words to loops, every way it can fail, and what the log may contain.
 - **Limits:** 200 simultaneous requests for 10 places, and 100 simultaneous Claude calls against one budget.
 
-`npm run test:browser` drives the real app in Chrome at desktop and phone sizes, against fake services on the same computer. It covers a first visit, a request through to loops, changing them with words and buttons, undo, the GPX download, avoiding a road, saved rides, the place question, miles and speed, a reached limit, the phone sheet, and an automatic WCAG AA scan of the main states. That scan can't find every accessibility problem.
+`npm run test:browser` drives the real app in Chrome at desktop and phone sizes, against fake services on the same computer. It covers a first visit, a request through to loops, changing them with words and buttons, undo, the GPX download, avoiding a road, saved rides, a reload, the place question, miles and speed, a reached limit, a wrong address, the phone sheet, seven window sizes from a small phone to a wide desktop, and an automatic WCAG AA scan of the main states. That scan can't find every accessibility problem.
 
 GitHub Actions runs every check, both sets of tests and a production build on each push, without any keys. There the limit tests also run against a real Redis server.
+
+## Evaluation
+
+The tests above check the code. The evaluation asks something else: how well are people's words understood, and what does that cost? It has 20 requests and 8 changes. Some are plain. Others are vague, contradictory, impossible, in German or French, not about cycling at all, or try to override the instructions.
+
+Each one runs through the same code as a visitor's request, on real roads, and is scored on:
+
+- **Understanding:** every point the message makes, such as the place, the length in the rider's own unit, a café halfway, or a wish that has to be admitted as impossible.
+- **Loops:** how far they are from the distance asked for, and whether they pass the stops asked for.
+- **Invented facts:** how many of Claude's texts the fact check turned down. Every text is also saved in a report for a person to read, because the check can't prove that a text is right.
+- **Speed and cost** of each call.
+
+**So far only the free keyword reader has been measured**, on 28 December 2026, as the mark Claude has to beat:
+
+|                                                | Keyword reader  |
+| ---------------------------------------------- | --------------- |
+| Understood completely                          | 15 of 28 (54%)  |
+| Single points understood                       | 85 of 103 (83%) |
+| Rides with loops that fit everything asked for | 12 of 13 (92%)  |
+| Loops off the distance asked for, on average   | 6.8%            |
+| Stops asked for that loops pass                | 18 of 19 (95%)  |
+
+The last three rows cover 13 of 21 rides. The map data server went down during the run, and loops made without it aren't scored. Every case is in [`evals/results`](evals/results/stand-in.md).
+
+```bash
+npm run evaluate                                      # shows the cost, and calls nothing
+npm run evaluate -- --run --model=stand-in            # free: the keyword reader
+npm run evaluate -- --run --model=claude-haiku-5-5    # paid: uses ANTHROPIC_API_KEY
+```
+
+A paid run stops before it can pass $2, or the amount given with `--max-usd`. Map answers are saved on disk, so every model is given the same roads.
 
 ## Key decisions
 
@@ -488,6 +525,7 @@ openrouteservice has a loop generator. Ours did better in four of the five place
 - **No accounts or database in the first version.** Saved rides live in the browser, behind one small interface, so a database can replace it later.
 - **Change the rider's own loop.** Starting again after "shorter" would be simpler, but it would throw away the loop they liked.
 - **Suggestions that skip Claude.** The common changes are one press away, answer faster and cost nothing to read.
+- **An Overpass server that welcomes apps.** The best-known one is for the OpenStreetMap community only. Lanewise uses the one run by the non-profit [Private.coffee](https://overpass.private.coffee/), whose terms allow any project, and sends it at most two requests at a time.
 - **TypeScript 6, not 7.** The linter doesn't support version 7 yet.
 
 ## Known limitations
@@ -503,7 +541,7 @@ openrouteservice has a loop generator. Ours did better in four of the five place
 - **openrouteservice can't be told to prefer quiet roads.** Busy ones are only blocked after a first try, so places with few alternatives can end up with no loop. Galway is one.
 - **Loops are limited to 5 to 100 km.** Beyond that, looking up road types for the whole area gets slow.
 - **Seven places is a small test.** Other landscapes will show problems these didn't.
-- **Overpass is a free shared service.** It needs saved answers, and perhaps a replacement, before many people use the app.
+- **Road types and stops depend on free shared Overpass servers,** which are sometimes too busy to answer. Loops still appear then, but without their share of quiet roads, and stops can't be added.
 - **Upstash itself is untested.** The Redis script is tested, but not yet on the hosted service.
 
 ## Credits
@@ -511,6 +549,7 @@ openrouteservice has a loop generator. Ours did better in four of the five place
 - Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the Open Database License
 - Routes and place search © [openrouteservice](https://openrouteservice.org/) by HeiGIT. Recorded answers in `tests/fixtures` are under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
 - Place descriptions from [Wikipedia](https://en.wikipedia.org/), under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), and [Wikidata](https://www.wikidata.org/), free of rights. Each one shown links to its source
+- Map lookups through the Overpass server of [Private.coffee](https://private.coffee/)
 - [BRouter](https://brouter.de/) for comparison
 - Map tiles by [OpenFreeMap](https://openfreemap.org/), © [OpenMapTiles](https://openmaptiles.org/)
 - Place names also from [OpenAddresses](https://openaddresses.io/), [GeoNames](https://www.geonames.org/) and [Who's On First](https://whosonfirst.org/)

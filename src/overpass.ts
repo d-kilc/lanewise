@@ -9,9 +9,17 @@ export interface OverpassOptions {
   fetch?: FetchLike | undefined;
   /** Pause before the one retry when the service is busy. */
   retryAfterMs?: number | undefined;
+  /** Longest wait for an answer, queueing included. Visitors get a short one, and scripts can be patient. */
+  waitMs?: number | undefined;
 }
 
-/** It turns away anyone who asks more than about two things at once, so the rest wait their turn here. */
+/**
+ * Run by Private.coffee, a non-profit whose terms allow any project: https://overpass.private.coffee
+ * The better-known overpass-api.de is for the OpenStreetMap community only, not for apps like this.
+ */
+const SERVER = 'https://overpass.private.coffee/api/interpreter';
+
+/** The server is shared and asks for few requests at once, so the rest wait their turn here. */
 const AT_ONCE = 2;
 const BUSY = [429, 502, 503, 504];
 let asking = 0;
@@ -36,11 +44,11 @@ export async function askOverpass(
   options: OverpassOptions,
 ): Promise<{ elements: unknown[] }> {
   const doFetch: FetchLike = options.fetch ?? fetch;
-  const signal = AbortSignal.timeout(waitMs);
+  const signal = AbortSignal.timeout(options.waitMs ?? waitMs);
   const ask = () =>
     inTurn(() => {
       signal.throwIfAborted();
-      return doFetch(options.baseUrl ?? 'https://overpass-api.de/api/interpreter', {
+      return doFetch(options.baseUrl ?? SERVER, {
         method: 'POST',
         headers: { 'User-Agent': userAgent() },
         body: new URLSearchParams({ data: query }),

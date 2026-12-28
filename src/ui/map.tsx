@@ -16,6 +16,7 @@ import styles from './map.module.css';
 import type { Pick } from './picked';
 
 const STYLE = 'https://tiles.openfreemap.org/styles/positron';
+const CREDITS_OPEN_MS = 7_000;
 const INK = '#10182f';
 const GREY = '#5a6480';
 /** Further out than this, the middle of the map could be anywhere, so it isn't used as a start. */
@@ -106,11 +107,18 @@ export function RouteMap(props: {
           new gl.AttributionControl({ customAttribution: '© openrouteservice by HeiGIT' }),
           'bottom-right',
         );
+        // On a small map the credits start open and then fold into their "i" button, which
+        // OpenStreetMap allows after five seconds. They also stay readable below the results.
+        const mapBox = box.current;
+        setTimeout(() => {
+          mapBox.querySelector('.maplibregl-compact-show')?.classList.remove('maplibregl-compact-show');
+        }, CREDITS_OPEN_MS);
         made.addControl(new gl.NavigationControl({ showCompass: false }), 'top-right');
         scale.current = new gl.ScaleControl({ maxWidth: 90 });
         made.addControl(scale.current, 'bottom-left');
         const ready = made;
-        ready.once('load', () => {
+        // Not `load`, which waits for every tile. On a slow phone the loops would come seconds later.
+        ready.once('style.load', () => {
           if (gone) return;
           addLayers(ready);
           ready.on('click', (e) => {

@@ -1,3 +1,4 @@
+import type { PlannedRide } from '../plan/result';
 import { StorageFull } from './types';
 import type { SavedRide, SavedRides } from './types';
 
@@ -49,19 +50,22 @@ export function savedInBrowser(storage: () => Storage = () => window.localStorag
 }
 
 /** Enough to draw it without failing. This app wrote it, but anything can edit a browser's storage. */
-function looksRight(saved: SavedRide): boolean {
-  const { ride } = saved;
-  const loop = ride?.loops?.[0];
-  return (
-    typeof saved.id === 'string' &&
-    typeof saved.name === 'string' &&
-    typeof saved.savedAt === 'string' &&
-    Array.isArray(saved.trail) &&
-    Array.isArray(ride?.place?.at) &&
-    Array.isArray(loop?.line) &&
-    loop.line.length > 1 &&
-    loop.heights?.length === loop.line.length &&
-    Array.isArray(loop.stops) &&
-    Array.isArray(loop.names)
+const looksRight = (saved: SavedRide): boolean =>
+  typeof saved.id === 'string' &&
+  typeof saved.name === 'string' &&
+  typeof saved.savedAt === 'string' &&
+  Array.isArray(saved.trail) &&
+  rideLooksRight(saved.ride);
+
+export const rideLooksRight = (ride: PlannedRide | undefined): boolean =>
+  Array.isArray(ride?.place?.at) &&
+  Array.isArray(ride.loops) &&
+  ride.loops.length > 0 &&
+  ride.loops.every(
+    (loop) =>
+      Array.isArray(loop?.line) &&
+      loop.line.length > 1 &&
+      loop.heights?.length === loop.line.length &&
+      Array.isArray(loop.stops) &&
+      Array.isArray(loop.names),
   );
-}

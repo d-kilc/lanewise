@@ -64,7 +64,7 @@
   stroke-width: 2;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 767px) and (min-height: 501px), (max-width: 559px) {
   .picked {
     bottom: calc(var(--sheet, 56dvh) + 2.5rem);
     max-width: calc(100% - 1.5rem);

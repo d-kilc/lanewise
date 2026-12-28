@@ -20,6 +20,7 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  container: panel / inline-size;
 }
 
 .header {
@@ -97,6 +98,8 @@
 
 .stage {
   display: grid;
+  /* Without this the climb profile sets the width, and pushes the map off a narrow screen. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
   min-height: 0;
 }
@@ -128,7 +131,13 @@
   display: none;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 1023px) {
+  .app {
+    grid-template-columns: minmax(20rem, 42%) minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 767px) and (min-height: 501px), (max-width: 559px) {
   .app {
     display: block;
   }
@@ -182,7 +191,9 @@
   }
 
   /* The sheet is down to show the map, so nothing else competes for the space. */
-  .panel[data-snap='low'] .changeBar {
+  .panel[data-snap='low'] .changeBar,
+  /* Until the results are in view, the request box is what matters. */
+  .changeBar[data-early]:not(:focus-within) {
     display: none;
   }
 

@@ -43,3 +43,7 @@ export function convertUnits(text: string, units: Units): string {
     },
   );
 }
+
+/** Keeps "41.9 km" and "A climbs" on one line. */
+export const bindWords = (text: string): string =>
+  text.replace(/(\d) (?=(?:km|m|mi|ft|h|min)\b)/g, '$1\u00a0').replace(/\b([ABC]) (?=[a-z])/g, '$1\u00a0');

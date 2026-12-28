@@ -57,8 +57,17 @@ a {
   white-space: nowrap;
 }
 
+p,
+li {
+  text-wrap: pretty;
+}
+
 .maplibregl-map {
   font: inherit;
+}
+
+.maplibregl-map .maplibregl-ctrl-scale {
+  font-size: 0.75rem;
 }
 
 @media (prefers-reduced-motion: reduce) {

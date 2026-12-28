@@ -1,7 +1,7 @@
 'use client';
 
 import { useId } from 'react';
-import { convertUnits, formatClimb, formatDistance, formatMinutes, formatShare } from '../format';
+import { bindWords, convertUnits, formatClimb, formatDistance, formatMinutes, formatShare } from '../format';
 import type { Units } from '../format';
 import { ridingMinutes } from '../plan/length';
 import type { RidePlan } from '../plan/plan';
@@ -71,10 +71,12 @@ export function Results({
         aria-live="polite"
       >
         {ride.notDone.map((text) => (
-          <p key={text}>{convertUnits(text, units)}</p>
+          <p key={text}>{bindWords(convertUnits(text, units))}</p>
         ))}
         {explanation?.summary !== '' && (
-          <p>{explanation ? convertUnits(explanation.summary, units) : 'Writing the comparison…'}</p>
+          <p>
+            {explanation ? bindWords(convertUnits(explanation.summary, units)) : 'Writing the comparison…'}
+          </p>
         )}
         {ride.loops.length === 0 && noneReasons(shown, units).map((text) => <p key={text}>{text}</p>)}
       </div>
@@ -97,7 +99,7 @@ export function Results({
           <h3>
             Loop {loop.letter} <LineSample letter={loop.letter} />
           </h3>
-          {note && <p>{convertUnits(note, units)}</p>}
+          {note && <p>{bindWords(convertUnits(note, units))}</p>}
           {actions}
           {children}
           <StopList {...{ loop, units }} about={ride.about} />

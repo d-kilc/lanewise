@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { SavedExample } from '../src/examples/list';
 import { gpxFileName, gpxName, toGpx } from '../src/gpx';
 import { savedInBrowser } from '../src/saved/browser';
+import { keepCurrent, readCurrent } from '../src/saved/current';
 import { StorageFull, toSavedRide } from '../src/saved/types';
 
 const { ride } = JSON.parse(
@@ -138,5 +139,40 @@ describe('saved rides', () => {
     });
     await expect(rides.list()).rejects.toThrow();
     await expect(rides.save(saved('a'))).rejects.toBeInstanceOf(StorageFull);
+  });
+});
+
+describe('the ride on screen', () => {
+  const current = {
+    ride,
+    explanation: null,
+    trail: ['40 km from Bath'],
+    selected: 'B',
+    saved: null,
+  } as const;
+  const keep = (text: string | null) => {
+    let held = text;
+    const storage = { getItem: () => held, setItem: (_: string, v: string) => (held = v), removeItem: () => (held = null) }; // prettier-ignore
+    return () => storage as unknown as Storage;
+  };
+
+  it('comes back after a reload, until an example takes its place', () => {
+    const storage = keep(null);
+    expect(readCurrent(storage)).toBeNull();
+    keepCurrent({ ...current, trail: [...current.trail] }, storage);
+    expect(readCurrent(storage)).toEqual(current);
+    keepCurrent(null, storage);
+    expect(readCurrent(storage)).toBeNull();
+  });
+
+  it('is left behind if it is damaged, and never gets in the way', () => {
+    const oneBad = { ...current, ride: { ...ride, loops: [loop, { ...loop, line: null }] } };
+    for (const text of ['{', '{}', '[]', '{"ride":{}}', JSON.stringify(oneBad)])
+      expect(readCurrent(keep(text))).toBeNull();
+    const forbidden = () => {
+      throw new Error('SecurityError');
+    };
+    expect(readCurrent(forbidden)).toBeNull();
+    expect(() => keepCurrent({ ...current, trail: [] }, forbidden)).not.toThrow();
   });
 });

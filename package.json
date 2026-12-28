@@ -40,6 +40,7 @@
     "start": "next start",
     "loops": "tsx --env-file-if-exists=.env.local scripts/loops.ts",
     "examples": "tsx --env-file-if-exists=.env.local scripts/examples.ts",
+    "evaluate": "tsx --env-file-if-exists=.env.local scripts/evaluate.ts",
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint . --max-warnings=0",
     "format": "prettier --write .",

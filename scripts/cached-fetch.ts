@@ -16,6 +16,8 @@ export function cachedFetch(options: {
   gapMs?: number;
   /** Use saved answers only. */
   offline?: boolean;
+  /** When a server is too busy, wait and ask again, up to this many times. Otherwise, stop asking. */
+  patience?: number;
 }): FetchLike & { live: () => number } {
   let live = 0;
   let refused = false;
@@ -56,6 +58,10 @@ export function cachedFetch(options: {
         if (/watchdog/i.test(body.slice(0, 200)) && attempt < 4) {
           // When BRouter is full it kills whichever request has run longest. Wait for a quieter moment.
           await new Promise((resolve) => setTimeout(resolve, 6_000 * attempt));
+          continue;
+        }
+        if ([429, 502, 503, 504].includes(response.status) && attempt <= (options.patience ?? 0)) {
+          await new Promise((resolve) => setTimeout(resolve, 10_000 * attempt));
           continue;
         }
         // A refusal means stop, not try harder.

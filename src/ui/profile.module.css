@@ -116,6 +116,10 @@
   background: linear-gradient(var(--line) 50%, var(--ink-3) 50%);
 }
 
+.key .unknownKey {
+  background: repeating-linear-gradient(135deg, #69748f 0 1.5px, #fff 1.5px 5px);
+}
+
 .none {
   margin: 0;
   color: var(--ink-2);

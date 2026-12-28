@@ -12,6 +12,7 @@ import { rideFrom } from '../plan/from';
 import type { RidePlan } from '../plan/plan';
 import type { Explanation, Letter, PlanEvent, PlannedLoop, PlannedRide, Problem, StepId } from '../plan/result'; // prettier-ignore
 import type { PlanRequest } from '../plan/run';
+import type { CurrentRide } from '../saved/current';
 import type { SavedRide } from '../saved/types';
 import { CONNECTION, readEvents } from './stream';
 
@@ -57,6 +58,7 @@ type Action =
   | { type: 'start'; request: string; changing?: PlannedLoop; ready?: boolean }
   | { type: 'example'; id: ExampleId; saved: SavedExample }
   | { type: 'open'; saved: SavedRide }
+  | { type: 'restore'; current: CurrentRide }
   | { type: 'undo' }
   | { type: 'event'; event: PlanEvent }
   | { type: 'failed'; problem: Problem }
@@ -96,6 +98,12 @@ export function plannerReducer(state: PlannerState, action: Action): PlannerStat
         },
       };
     }
+    case 'restore':
+      return withComparison({
+        ...idle,
+        past: [],
+        shown: { ...action.current, key, example: null, before: null },
+      });
     case 'undo': {
       const shown = state.past.at(-1);
       // A new key, because the screen it comes back to isn't the one it left.
@@ -189,6 +197,8 @@ export interface Planner extends PlannerState {
   change: (from: ChangeFrom) => void;
   undo: () => void;
   open: (saved: SavedRide) => void;
+  /** Puts back the ride that was on screen before the page was reloaded. */
+  restore: (current: CurrentRide) => void;
   openExample: (id: ExampleId) => void;
   dismiss: () => void;
 }
@@ -288,6 +298,8 @@ export function usePlanner(first: { id: ExampleId; saved: SavedExample }): Plann
     [begin],
   );
 
+  const restore = useCallback((current: CurrentRide) => dispatch({ type: 'restore', current }), []);
+
   const openExample = useCallback(
     (id: ExampleId) => {
       const signal = begin();
@@ -315,5 +327,5 @@ export function usePlanner(first: { id: ExampleId; saved: SavedExample }): Plann
     dispatch({ type: 'dismiss' });
   }, [begin]);
 
-  return { ...state, plan, carryOn, change, undo, open, openExample, dismiss };
+  return { ...state, plan, carryOn, change, undo, open, restore, openExample, dismiss };
 }
