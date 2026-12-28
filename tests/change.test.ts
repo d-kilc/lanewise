@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { askIfGuessed } from '../src/assistant/claude';
 import { createStandIn } from '../src/assistant/stand-in';
 import { changeFacts } from '../src/assistant/facts';
 import type { SavedExample } from '../src/examples/list';
@@ -12,7 +13,7 @@ import { RideChange, RideFrom, applyChange } from '../src/plan/change';
 import { NO_CHANGE, isEmptyChange, rideFrom, roadsOf, sectionAt } from '../src/plan/from';
 import { describeStops, placesFor, stopsOn } from '../src/plan/stops';
 import { whatChanged } from '../src/plan/what-changed';
-import { sameRoad, shortRoad } from '../src/roads/names';
+import { mentions, sameRoad, shortRoad } from '../src/roads/names';
 import { readyChanges } from '../src/ui/change';
 import { fakeGuide } from './fakes';
 import { LANE, SQUARE, START, toRoute } from './shapes';
@@ -141,6 +142,19 @@ describe('road names', () => {
   it('are shortened to their number where there is one', () => {
     expect(shortRoad('Church Street, A366')).toBe('A366');
     expect(shortRoad('Lansdown Road')).toBe('Lansdown Road');
+  });
+
+  it.each([
+    ['avoid that main road', 'Naishcombe Hill', false],
+    ['avoid that main road', 'Main Street', false],
+    ['not on that hill again', 'Naishcombe Hill', false],
+    ['keep off main street', 'Main Street', true],
+    ['skip landsdown rd', 'Lansdown Road', true],
+    ['stay off the A 36', 'Beckford Road, A36', true],
+    ['stay off the A3', 'Beckford Road, A36', false],
+    ['nicht über die Schwarzwaldstrasse', 'Schwarzwaldstraße, L 133', true],
+  ])('knows whether “%s” names %s', (message, road, named) => {
+    expect(mentions(message, road)).toBe(named);
   });
 });
 
@@ -275,6 +289,45 @@ describe('changes in words, without Claude', () => {
 
   it('turns down what isn’t a change', async () => {
     expect(await read('what is the capital of France')).toBe('not-a-change');
+  });
+});
+
+describe('the roads that can be meant', () => {
+  it('always include the bigger ones, however short', () => {
+    const [a] = ride.loops;
+    const bigger = a!.biggerRoads.map((r) => r.name);
+    expect(bigger.length).toBeGreaterThan(1);
+    const { roads } = rideFrom(ride, 'A').loops[0]!;
+    expect(roads.length).toBeLessThanOrEqual(12);
+    expect(roads.filter((r) => r.bigger).map((r) => r.name)).toEqual(expect.arrayContaining(bigger));
+    expect(roads).toEqual([...roads].sort((x, y) => y.metres - x.metres));
+  });
+});
+
+describe('a road that Claude guessed', () => {
+  const facts = changeFacts(from);
+  const roads = [
+    { name: 'Naishcombe Hill', for: '0.9 km', bigger: true },
+    { name: 'Bannerdown Road', for: '0.9 km', bigger: true },
+    { name: 'Wellow Lane', for: '3.0 km', bigger: false },
+  ];
+  const ask = (message: string, avoid: string[], on = roads) =>
+    askIfGuessed(
+      change({ avoid }),
+      { ...facts, loops: facts.loops.map((l) => ({ ...l, roads: on })) },
+      message,
+    );
+
+  it('is asked about instead, when it could be another one', () => {
+    expect(ask('avoid that main road', ['Naishcombe Hill'])).toEqual({ ...NO_CHANGE, unclearRoad: true });
+  });
+
+  it('is kept when it was named, was the only one, or came with others', () => {
+    const kept = (answer: RideChange) => !answer.unclearRoad && answer.avoid.length > 0;
+    expect(kept(ask('avoid Naishcombe', ['Naishcombe Hill']))).toBe(true);
+    expect(kept(ask('avoid that main road', ['Naishcombe Hill'], roads.slice(0, 1)))).toBe(true);
+    expect(kept(ask('avoid the main roads', ['Naishcombe Hill', 'Bannerdown Road']))).toBe(true);
+    expect(kept(ask('avoid the A36', ['A36']))).toBe(true);
   });
 });
 

@@ -50,7 +50,7 @@ export function rideFrom(
       ascentM: loop.ascentM,
       quietShare: loop.calmShare.quiet,
       stops: loop.stops.filter((s) => s.asked).map(({ id, kind, name }) => ({ id, kind, name })).slice(0, 3), // prettier-ignore
-      roads: [...(section && loop.letter === selected ? [section] : []), ...roadsOf(loop).slice(0, 12)],
+      roads: [...(section && loop.letter === selected ? [section] : []), ...worthNaming(roadsOf(loop))],
       busy: spotsWhere(loop.line, loop.calm, (calm) => calm === 'busy').slice(0, 40),
     })),
   };
@@ -79,6 +79,12 @@ export function roadsOf(loop: Pick<PlannedLoop, 'line' | 'names' | 'biggerRoads'
       bigger: loop.biggerRoads.some((r) => r.name === name),
       spots: spotsWhere(loop.line, loop.names, (n) => n === name).slice(0, 30),
     }));
+}
+
+/** The dozen roads people are likeliest to mean. "That main road" can be a short one, so bigger roads come first. */
+function worthNaming(roads: FromLoop['roads']): FromLoop['roads'] {
+  const kept = [...roads.filter((r) => r.bigger), ...roads.filter((r) => !r.bigger)].slice(0, 12);
+  return roads.filter((r) => kept.includes(r));
 }
 
 /** Points spread along the parts of a line whose value fits, each between two of its corners. */

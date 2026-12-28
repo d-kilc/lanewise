@@ -1,0 +1,34 @@
+{
+  "name": "claude-opus-5-6",
+  "summary": {
+    "cases": 28,
+    "understood": 28,
+    "checks": {
+      "passed": 105,
+      "all": 105
+    },
+    "fits": {
+      "passed": 18,
+      "all": 22
+    },
+    "distanceOff": 0.07270718868209718,
+    "stops": {
+      "wanted": 13,
+      "passed": 12
+    },
+    "texts": {
+      "written": 23,
+      "rejected": 2
+    },
+    "costUsd": {
+      "total": 0.83888,
+      "perCase": 0.029959999999999997
+    },
+    "seconds": {
+      "typical": 2.161,
+      "slowest": 4.553
+    },
+    "failedCalls": 0,
+    "notMeasured": 1
+  }
+}

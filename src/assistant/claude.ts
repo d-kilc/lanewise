@@ -4,6 +4,8 @@ import { z } from 'zod';
 import { LimitError } from '../limits/limits';
 import { RideChange } from '../plan/change';
 import { RidePlan } from '../plan/plan';
+import { mentions, sameRoad } from '../roads/names';
+import type { ChangeFacts } from './facts';
 import { costMicros, maxCostMicros } from './pricing';
 import type { ClaudeModel } from './pricing';
 import { CHANGE, EXPLAIN, INTERPRET } from './prompts';
@@ -152,7 +154,8 @@ export function createClaude(options: {
         },
         context,
       );
-      if (answer.kind === 'change' && answer.change) return { kind: 'change', change: answer.change };
+      if (answer.kind === 'change' && answer.change)
+        return { kind: 'change', change: askIfGuessed(answer.change, ride, message) };
       if (answer.kind === 'new-ride' && answer.newRide) return { kind: 'new-ride', plan: answer.newRide };
       return { kind: 'not-a-change' };
     },
@@ -162,7 +165,7 @@ export function createClaude(options: {
         {
           purpose: 'explain',
           system: EXPLAIN,
-          data: JSON.stringify(facts),
+          data: JSON.stringify(facts, withoutEmpty),
           schema: Draft,
           maxTokens: 3_000,
         },
@@ -170,6 +173,25 @@ export function createClaude(options: {
       ),
   };
 }
+
+/**
+ * "Avoid that main road" can fit two or three roads, and a small model picks one instead of asking.
+ * So if it chose a listed road that nobody named, and others fit as well, the rider is asked.
+ */
+export function askIfGuessed(change: RideChange, ride: ChangeFacts, message: string): RideChange {
+  const letter = change.loop === 'selected' ? ride.selected : change.loop;
+  const roads = ride.loops.find((l) => l.letter === letter)?.roads ?? [];
+  const guessed = change.avoid.filter(
+    (name) => roads.some((r) => sameRoad(r.name, name)) && !mentions(message, name),
+  );
+  // Several at once is an answer to "avoid the main roads", and not a guess at one of them.
+  if (guessed.length !== 1 || roads.filter((r) => r.bigger).length < 2) return change;
+  return { ...change, unclearRoad: true, avoid: change.avoid.filter((name) => name !== guessed[0]) };
+}
+
+/** A field that says "none" invites a remark about it, such as "nothing was changed here". */
+const withoutEmpty = (_: string, value: unknown): unknown =>
+  value === null || (Array.isArray(value) && value.length === 0) ? undefined : value;
 
 const STOPPED: Record<string, AssistantErrorKind | undefined> = {
   refusal: 'refused',

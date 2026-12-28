@@ -22,7 +22,7 @@ const loop = (letter: 'A' | 'B', change: Partial<LoopFacts>): LoopFacts => ({
 });
 
 const FACTS: RideFacts = {
-  asked: { start: 'Bath, England, United Kingdom', distance: '40 km', bike: 'hybrid', hills: 'no preference', quietRoads: true }, // prettier-ignore
+  asked: { start: 'Bath, England, United Kingdom', distance: '40 km', distanceIs: 'what they asked for', bike: 'hybrid', hills: 'no preference', quietRoads: true }, // prettier-ignore
   metRequest: true,
   changed: null,
   couldNotDo: [],
@@ -82,12 +82,107 @@ describe('checking an explanation', () => {
   });
 
   it('only lets the quietest loop be called the quietest', () => {
-    expect(problems('This is the quietest loop.').join()).toContain('B is the quietest, not A');
+    expect(problems('This is the quietest loop.').join()).toContain(
+      'B is the quietest, and the text says otherwise',
+    );
     expect(problems('It is fine.', 'It is fine.', 'A is the shortest.').join()).toContain(
       'no loop is clearly the shortest',
     );
     // The stretch is the longest here, not the loop.
     expect(problems('The longest busy stretch is 1.2 km.')).toEqual([]);
+  });
+
+  it('ties a title in the summary to the right loop, not just to one mentioned somewhere', () => {
+    const say = (summary: string) => problems('It is fine.', 'It is fine.', summary).join();
+    expect(say('A is the quietest, while B has more climbing.')).toContain('B is the quietest');
+    expect(say('Loop B is the quietest loop, while A has the least climbing.')).toBe('');
+    expect(say('For the quietest roads, take B. A is flatter.')).toBe('');
+  });
+
+  it('judges “most quiet roads” by the figures, each time it is said', () => {
+    const facts = { ...FACTS, loops: [FACTS.loops[0]!, { ...FACTS.loops[1]!, probablyUnpaved: 'under 1%', roadsEstimated: { quiet: '73%', moderate: '20%', busy: '7%', notKnown: '0%' } }] }; // prettier-ignore
+    const say = (summary: string) => {
+      const loops = [
+        { letter: 'A', note: 'It is fine.' },
+        { letter: 'B', note: 'It is fine.' },
+      ];
+      const result = checkExplanation({ summary, loops }, facts);
+      return result.ok ? '' : result.problems.join();
+    };
+    expect(say('B has the most estimated quiet roads, and also the most busy ones.')).toBe('');
+    expect(say('A has the most unpaved ground and the fewest busy roads.')).toBe('');
+    expect(say('A has the most quiet roads.')).toContain('B is the one with most quiet roads');
+    expect(say('B has the most quiet roads. A has the most quiet roads.')).toContain('B is the one');
+    expect(say('A has the least unpaved ground.')).toContain('B is the one with least unpaved');
+  });
+
+  it('understands “over” and “under”, if they are close', () => {
+    // A is 42.9 km with 510 m of climbing.
+    expect(problems('It has over 500 m of climbing in under 45 km.')).toEqual([]);
+    expect(problems('It has over 400 m of climbing.').join()).toContain('400 m');
+    expect(problems('It has under 500 m of climbing.').join()).toContain('500 m');
+    expect(problems('It has 500 m of climbing.').join()).toContain('500 m');
+  });
+
+  it('allows the plural of a kind of stop that is there', () => {
+    const facts = { ...FACTS, loops: [loop('A', { stops: [{ name: 'Rhijnauwen', kind: 'Castle', askedFor: false, at: '5.6 km', about: null }] })] }; // prettier-ignore
+    const say = (summary: string) => checkExplanation({ summary, loops: [{ letter: 'A', note: 'It is fine.' }] }, facts).ok; // prettier-ignore
+    expect(say('A passes castles.')).toBe(true);
+    expect(say('A passes pubs.')).toBe(false);
+  });
+
+  it('allows the earlier figures for the changed loop only', () => {
+    const changed = { wanted: ['shorter'], before: { distance: '51.3 km', climbing: '802 m', quietRoads: '60%' } }; // prettier-ignore
+    const facts = { ...FACTS, changed, loops: [loop('A', { yourLoopChanged: true }), loop('B', {})] };
+    const say = (a: string, b: string) =>
+      checkExplanation({ summary: 'Both fit.', loops: [{ letter: 'A', note: a }, { letter: 'B', note: b }] }, facts).ok; // prettier-ignore
+    expect(say('It was 51.3 km before.', 'It is 42.9 km.')).toBe(true);
+    expect(say('It is 42.9 km.', 'It was 51.3 km before.')).toBe(false);
+  });
+
+  it('knows a name again without its ending', () => {
+    const facts = { ...FACTS, loops: [loop('A', { stops: [{ name: 'St Catherine’s Court', kind: 'Historic site', askedFor: false, at: '28.3 km', about: null }] })] }; // prettier-ignore
+    const loops = [{ letter: 'A', note: 'It passes St. Catherine’s Court at 28.3 km.' }];
+    expect(checkExplanation({ summary: 'A fits.', loops }, facts)).toMatchObject({ ok: true });
+  });
+
+  it('doesn’t let the summary get wrong whether the request was met', () => {
+    const summary = 'Nothing matched everything you asked for. B is the quietest.';
+    const loops = [
+      { letter: 'A', note: 'It is fine.' },
+      { letter: 'B', note: 'It is fine.' },
+    ];
+    expect(checkExplanation({ summary, loops }, FACTS).ok).toBe(false);
+    // The app adds the sentence itself when it is true and missing.
+    for (const text of [summary, 'B is the quietest.'])
+      expect(checkExplanation({ summary: text, loops }, { ...FACTS, metRequest: false })).toMatchObject({
+        ok: true,
+        explanation: { summary },
+      });
+  });
+
+  it('doesn’t say they asked for a distance when they gave a time', () => {
+    const draft = {
+      summary: 'A climbs least and B is the quietest.',
+      loops: [
+        { letter: 'A' as const, note: 'It climbs 510 m.' },
+        { letter: 'B' as const, note: 'At 39.6 km it is just short of the 40 km you asked for.' },
+      ],
+    };
+    expect(checkExplanation(draft, FACTS)).toMatchObject({ ok: true });
+    const asked = { ...FACTS.asked, distanceIs: 'what the app aimed for' as const };
+    expect(checkExplanation(draft, { ...FACTS, asked })).toEqual({
+      ok: false,
+      problems: ['B: they never asked for a distance'],
+    });
+  });
+
+  it('turns down words that only mean something to this code', () => {
+    expect(problems('It fits, since metRequest is true.').join()).toContain('metRequest');
+  });
+
+  it('knows ordinary words that start a sentence', () => {
+    expect(problems('Has 510 m of climbing. Estimated 71% quiet. Probably 3% unpaved.')).toEqual([]);
   });
 
   it('needs exactly one note for each loop', () => {
@@ -116,5 +211,8 @@ describe('titles', () => {
     const apart = standouts([planned('A', 40_000, 300, 0.7), planned('B', 44_000, 500, 0.9)]);
     expect(apart.get('A')).toEqual(['busiest', 'least climbing', 'shortest']);
     expect(apart.get('B')).toEqual(['quietest', 'most climbing', 'longest']);
+    // 29 m decides which of two flat rides is flatter. In the hills nobody would feel it.
+    expect(standouts([planned('A', 15_000, 45, 0.7), planned('B', 15_000, 74, 0.7)]).get('A')).toEqual(['least climbing']); // prettier-ignore
+    expect(standouts([planned('A', 40_000, 900, 0.7), planned('B', 40_000, 929, 0.7)]).size).toBe(0);
   });
 });

@@ -3,9 +3,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createMemoryStore } from '../src/limits/memory-store';
 import { createRedisStore } from '../src/limits/redis-store';
 import type { Claim, LimitStore } from '../src/limits/store';
+import { connect, createSharedText } from '../src/server/store';
 
 /** One set of rules for every store. CI sets REDIS_TEST_URL, so they also run on a real Redis server. */
 const REDIS_URL = process.env.REDIS_TEST_URL;
+/** `npm run test:upstash` sets this, to try the hosted service itself. Its test counters expire in a minute. */
+const UPSTASH = process.env.TEST_UPSTASH === 'yes';
 
 const MINUTE = 60_000;
 /** Far from real time, so a test that forgot to use the injected clock would fail. */
@@ -122,6 +125,29 @@ describe.skipIf(!REDIS_URL)('Redis limit store', () => {
     await createRedisStore(redis, now).take([fixed(a, 5), sliding(b, 5)]);
     expect(await client.pTTL(a)).toBeGreaterThan(0);
     expect(await client.pTTL(b)).toBeGreaterThan(0);
+  });
+});
+
+describe.skipIf(!UPSTASH)('Upstash limit store', { timeout: 30_000 }, () => {
+  // The app's own connection, with its settings.
+  const redis = UPSTASH ? connect()! : (null as never);
+  const make = () => createRedisStore({ eval: (script, k, args) => redis.eval(script, k, args) }, now);
+  rules(make);
+
+  it('sets every counter to expire, so none can block visitors for ever', async () => {
+    const [a, b] = [newKey(), newKey()];
+    await make().take([fixed(a, 5), sliding(b, 5)]);
+    expect(Number(await redis.pttl(a))).toBeGreaterThan(0);
+    expect(Number(await redis.pttl(b))).toBeGreaterThan(0);
+  });
+
+  it('keeps a saved answer the size of a big city’s roads, for a limited time', async () => {
+    const key = newKey();
+    const text = 'aB3+/'.repeat(120_000);
+    await createSharedText()!.set(key, text, 60);
+    expect(await createSharedText()!.get(key)).toBe(text);
+    expect(Number(await redis.pttl(key))).toBeGreaterThan(0);
+    expect(await createSharedText()!.get(newKey())).toBeNull();
   });
 });
 

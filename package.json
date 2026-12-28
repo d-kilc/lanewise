@@ -47,6 +47,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:browser": "playwright test",
+    "test:upstash": "TEST_UPSTASH=yes node --env-file=.env.local node_modules/vitest/vitest.mjs run tests/limit-store.test.ts",
     "check": "run-p --aggregate-output --print-label typecheck lint format:check test && npm run build"
   }
 }

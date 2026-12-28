@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { destination } from '../src/geo/geometry';
+import { destination, distanceM } from '../src/geo/geometry';
 import type { LonLat } from '../src/geo/geometry';
 import { busySpots } from '../src/loops/generate';
 import { measure } from '../src/loops/metrics';
-import { createOverpassRoads, indexRoads } from '../src/roads/overpass';
+import { createOverpassRoads, indexRoads, packWays, unpackWays } from '../src/roads/overpass';
 import { withRoadTypes } from '../src/roads/refine';
 import { createOrs } from '../src/routing/ors';
 import type { RoutingProvider } from '../src/routing/types';
@@ -15,6 +15,22 @@ const way = (path: LonLat[], tags: Record<string, string>) => ({
   geometry: path.map(([lon, lat]) => ({ lon, lat })),
 });
 const north = walk([[0, 2000]]);
+
+describe('keeping roads', () => {
+  it('gives back the same roads to within a metre, without the tags nobody uses', () => {
+    const tags = { highway: 'secondary', name: 'Wells Road', 'cycleway:left': 'lane' };
+    const roads = [way(north, { ...tags, surface: 'asphalt' }), way(SQUARE, { highway: 'primary' })];
+    const back = unpackWays(packWays(roads));
+    expect(back.map((w) => w.tags)).toEqual([tags, { highway: 'primary' }]);
+    back.forEach(({ geometry }, i) => {
+      expect(geometry).toHaveLength(roads[i]!.geometry.length);
+      geometry.forEach((p, j) => {
+        const was = roads[i]!.geometry[j]!;
+        expect(distanceM([p.lon, p.lat], [was.lon, was.lat])).toBeLessThan(1);
+      });
+    });
+  });
+});
 
 describe('filling in road types', () => {
   it('tells a B-road from a lane, and brings its name', () => {

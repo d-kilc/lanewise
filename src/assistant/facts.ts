@@ -13,6 +13,8 @@ export interface RideFacts {
   asked: {
     start: string;
     distance: string;
+    /** Most rides are asked for as a time, or changed to "shorter". Then the kilometres are the app's own. */
+    distanceIs: 'what they asked for' | 'what the app aimed for';
     bike: string;
     hills: string;
     quietRoads: boolean;
@@ -52,6 +54,10 @@ export function rideFacts(ride: PlannedRide): RideFacts {
     asked: {
       start: ride.place.label,
       distance: formatDistance(ride.targetM, 'km', 0),
+      distanceIs:
+        ride.plan.length.kind === 'distance' && !ride.change
+          ? 'what they asked for'
+          : 'what the app aimed for',
       bike: ride.plan.bike,
       hills: { flat: 'as flat as possible', any: 'no preference', hilly: 'hilly' }[ride.plan.hills],
       quietRoads: ride.plan.quiet,
@@ -144,15 +150,33 @@ function describeBusy({ fromM, toM, road }: NonNullable<PlannedLoop['longestBusy
 export function standouts(loops: PlannedLoop[]): Map<Letter, Title[]> {
   const titles = new Map<Letter, Title[]>();
   if (loops.length < 2) return titles;
-  const award = (value: (l: PlannedLoop) => number, gap: number, lowest: Title, highest: Title) => {
+  const award = (value: (l: PlannedLoop) => number, gap: (n: number) => number, ...names: [Title, Title]) => {
+    const [lowest, highest] = names;
     const sorted = [...loops].sort((a, b) => value(a) - value(b));
     const give = (loop: PlannedLoop, title: Title) =>
       titles.set(loop.letter, [...(titles.get(loop.letter) ?? []), title]);
-    if (value(sorted[1]!) - value(sorted[0]!) >= gap) give(sorted[0]!, lowest);
-    if (value(sorted.at(-1)!) - value(sorted.at(-2)!) >= gap) give(sorted.at(-1)!, highest);
+    const apart = (low: PlannedLoop, high: PlannedLoop) => value(high) - value(low) >= gap(value(low));
+    if (apart(sorted[0]!, sorted[1]!)) give(sorted[0]!, lowest);
+    if (apart(sorted.at(-2)!, sorted.at(-1)!)) give(sorted.at(-1)!, highest);
   };
-  award((l) => l.calmShare.quiet + l.calmShare.moderate / 2, 0.05, 'busiest', 'quietest');
-  award((l) => l.ascentM, 40, 'least climbing', 'most climbing');
-  award((l) => l.distanceM, 1_500, 'shortest', 'longest');
+  award(
+    (l) => l.calmShare.quiet + l.calmShare.moderate / 2,
+    () => 0.05,
+    'busiest',
+    'quietest',
+  );
+  // 25 m more is a lot on a flat ride, and nothing in the mountains.
+  award(
+    (l) => l.ascentM,
+    (low) => Math.max(20, low * 0.08),
+    'least climbing',
+    'most climbing',
+  );
+  award(
+    (l) => l.distanceM,
+    () => 1_500,
+    'shortest',
+    'longest',
+  );
   return titles;
 }

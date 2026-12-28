@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { distanceM, headingDifference, headingXY, makeProjection, pointToSegmentM } from '../geo/geometry';
 import type { LonLat, XY } from '../geo/geometry';
+import type { Remember } from '../cache/memory';
 import { askOverpass, boxAround } from '../overpass';
 import type { OverpassOptions } from '../overpass';
 import type { RoadClass, Route, RouteEdge } from '../routing/types';
@@ -16,6 +17,45 @@ const Ways = z.object({
   ),
 });
 type Way = z.infer<typeof Ways>['elements'][number];
+
+/**
+ * Roads as they are kept: only the tags used here, and each point as its distance from the one before,
+ * in steps of about a metre. Compressed, that is some 25 times smaller than the server's answer.
+ */
+export const SavedWays = z.array(
+  z.object({ tags: z.record(z.string(), z.string()), line: z.array(z.number().int()) }),
+);
+export type SavedWays = z.infer<typeof SavedWays>;
+
+const ALONGSIDE = ['cycleway', 'cycleway:left', 'cycleway:right', 'cycleway:both'];
+const TAGS = ['highway', 'name', 'ref', ...ALONGSIDE];
+const STEPS = 100_000;
+
+export function packWays(ways: Way[]): SavedWays {
+  return ways.map(({ tags, geometry }) => {
+    let [lat, lon] = [0, 0];
+    const line = geometry.flatMap((p) => {
+      const [toLat, toLon] = [Math.round(p.lat * STEPS), Math.round(p.lon * STEPS)];
+      const step = [toLat - lat, toLon - lon];
+      [lat, lon] = [toLat, toLon];
+      return step;
+    });
+    return { tags: Object.fromEntries(Object.entries(tags).filter(([key]) => TAGS.includes(key))), line };
+  });
+}
+
+export function unpackWays(saved: SavedWays): Way[] {
+  return saved.map(({ tags, line }) => {
+    let [lat, lon] = [0, 0];
+    const geometry: Way['geometry'] = [];
+    for (let i = 1; i < line.length; i += 2) {
+      lat += line[i - 1]!;
+      lon += line[i]!;
+      geometry.push({ lat: lat / STEPS, lon: lon / STEPS });
+    }
+    return { tags, geometry };
+  });
+}
 
 const CLASS: Record<string, RoadClass> = {
   trunk: 'main',
@@ -46,9 +86,7 @@ export function indexRoads(ways: Way[], centre: LonLat, reachM: number): RoadInd
   for (const { tags, geometry } of ways) {
     const road = CLASS[(tags['highway'] ?? '').replace(/_link$/, '')];
     if (!road) continue;
-    const alongside = ['cycleway', 'cycleway:left', 'cycleway:right', 'cycleway:both'].map(
-      (key) => tags[key],
-    );
+    const alongside = ALONGSIDE.map((key) => tags[key]);
     const facts = {
       road,
       name: tags['name'] ?? tags['ref'] ?? null,
@@ -133,12 +171,17 @@ export function indexRoads(ways: Way[], centre: LonLat, reachM: number): RoadInd
   };
 }
 
-export function createOverpassRoads(options: OverpassOptions = {}): RoadSource {
+export function createOverpassRoads(
+  options: OverpassOptions & { remember?: Remember<SavedWays> } = {},
+): RoadSource {
   return {
     attribution: '© OpenStreetMap contributors',
     async around(centre, reachM) {
-      const query = `[out:json][timeout:15];way["highway"~"^(trunk|primary|secondary|tertiary)(_link)?$"](${boxAround(centre, reachM)});out tags geom qt;`;
-      return indexRoads(Ways.parse(await askOverpass(query, 25_000, options)).elements, centre, reachM);
+      const box = boxAround(centre, reachM);
+      const query = `[out:json][timeout:15];way["highway"~"^(trunk|primary|secondary|tertiary)(_link)?$"](${box});out tags geom qt;`;
+      const ask = async () => packWays(Ways.parse(await askOverpass(query, 25_000, options)).elements);
+      const saved = await (options.remember ? options.remember(box, ask) : ask());
+      return indexRoads(unpackWays(saved), centre, reachM);
     },
   };
 }

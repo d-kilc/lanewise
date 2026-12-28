@@ -1,25 +1,45 @@
 import 'server-only';
 import { randomBytes } from 'node:crypto';
+import { z } from 'zod';
 import { createClaude } from '../assistant/claude';
 import { createStandIn } from '../assistant/stand-in';
 import type { Assistant } from '../assistant/types';
 import { rememberInMemory } from '../cache/memory';
+import { rememberShared } from '../cache/shared';
+import type { SharedText } from '../cache/shared';
 import { createTownCentres } from '../geocoding/centre';
-import type { LonLat } from '../geo/geometry';
 import { createOrsGeocoder } from '../geocoding/ors';
-import type { PlaceMatch } from '../geocoding/types';
 import { createWikimediaGuide } from '../places/guide';
 import { createOsmPlaces } from '../places/osm';
-import type { About, Place, PlaceFinder, PlaceGuide } from '../places/types';
-import { createOverpassRoads } from '../roads/overpass';
+import type { PlaceFinder, PlaceGuide } from '../places/types';
+import { STOP_KINDS } from '../plan/plan';
+import { SavedWays, createOverpassRoads } from '../roads/overpass';
 import type { RoadIndex, RoadSource } from '../roads/types';
 import { createOrs } from '../routing/ors';
 import type { EngineResult } from '../routing/types';
 import { readEnv } from './env';
 import { getLimits } from './limits';
 import type { HandlerParts } from './plan-handler';
+import { createSharedText } from './store';
 
 const DAY_MS = 86_400_000;
+const WEEK_MS = 7 * DAY_MS;
+
+// The shapes of saved answers. What comes back from the store is checked like anything else from outside.
+const At = z.tuple([z.number(), z.number()]).readonly();
+const Matches = z.array(z.object({ name: z.string(), label: z.string(), at: At }));
+const Places = z.array(
+  z.object({
+    id: z.string(),
+    name: z.string().nullable(),
+    kind: z.enum(STOP_KINDS),
+    at: At,
+    openingHours: z.string().nullable(),
+    wikidata: z.string().nullable(),
+  }),
+);
+const Text = z.object({ text: z.string(), source: z.enum(['Wikidata', 'Wikipedia']), url: z.url({ protocol: /^https$/ }) }).nullable(); // prettier-ignore
+const Briefs = z.array(z.tuple([z.string(), z.object({ brief: Text, article: z.string().nullable() })]));
 
 let parts: HandlerParts | undefined;
 
@@ -32,6 +52,7 @@ export function getParts(): HandlerParts {
 function createParts(): HandlerParts {
   const env = readEnv();
   const production = env.NODE_ENV === 'production';
+  const shared = createSharedText();
   return {
     assistant: chooseAssistant(env, production),
     geocoder: env.ORS_API_KEY
@@ -39,13 +60,18 @@ function createParts(): HandlerParts {
       : null,
     routing: env.ORS_API_KEY ? createOrs({ apiKey: env.ORS_API_KEY, baseUrl: env.ROUTING_URL }) : null,
     centres: createTownCentres({ baseUrl: env.ROADS_URL }),
-    roads: rememberedRoads(createOverpassRoads({ baseUrl: env.ROADS_URL })),
-    places: rememberedPlaces(createOsmPlaces({ baseUrl: env.ROADS_URL })),
-    guide: rememberedGuide(createWikimediaGuide({ baseUrl: env.WIKIMEDIA_URL })),
+    roads: rememberedRoads(
+      createOverpassRoads({
+        baseUrl: env.ROADS_URL,
+        remember: rememberShared({ name: 'roads-1', schema: SavedWays, shared, max: 1, ttlMs: WEEK_MS }),
+      }),
+    ),
+    places: rememberedPlaces(createOsmPlaces({ baseUrl: env.ROADS_URL }), shared),
+    guide: rememberedGuide(createWikimediaGuide({ baseUrl: env.WIKIMEDIA_URL }), shared),
     saved: {
       // Place names hardly ever change.
-      places: rememberInMemory<PlaceMatch[]>({ max: 500, ttlMs: 7 * DAY_MS }),
-      centres: rememberInMemory<LonLat | null>({ max: 500, ttlMs: 7 * DAY_MS }),
+      places: rememberShared({ name: 'matches-1', schema: Matches, shared, max: 500, ttlMs: WEEK_MS }),
+      centres: rememberShared({ name: 'centres-1', schema: At.nullable(), shared, max: 500, ttlMs: WEEK_MS }),
       routes: rememberInMemory<EngineResult>({ max: 120, ttlMs: DAY_MS }),
     },
     config: env.limits,
@@ -72,8 +98,8 @@ function rememberedRoads(roads: RoadSource): RoadSource {
 }
 
 /** Changing a ride asks about the same area again and again. */
-function rememberedPlaces(places: PlaceFinder): PlaceFinder {
-  const remember = rememberInMemory<Place[]>({ max: 20, ttlMs: DAY_MS });
+function rememberedPlaces(places: PlaceFinder, shared: SharedText | null): PlaceFinder {
+  const remember = rememberShared({ name: 'places-1', schema: Places, shared, max: 20, ttlMs: DAY_MS });
   return {
     attribution: places.attribution,
     around: (centre, reachM, wanted) => {
@@ -85,11 +111,12 @@ function rememberedPlaces(places: PlaceFinder): PlaceFinder {
   };
 }
 
-function rememberedGuide(guide: PlaceGuide): PlaceGuide {
-  const briefs = rememberInMemory<Awaited<ReturnType<PlaceGuide['brief']>>>({ max: 200, ttlMs: 7 * DAY_MS });
-  const articles = rememberInMemory<About | null>({ max: 500, ttlMs: 7 * DAY_MS });
+function rememberedGuide(guide: PlaceGuide, shared: SharedText | null): PlaceGuide {
+  const briefs = rememberShared({ name: 'briefs-1', schema: Briefs, shared, max: 200, ttlMs: WEEK_MS });
+  const articles = rememberShared({ name: 'articles-1', schema: Text, shared, max: 500, ttlMs: WEEK_MS });
   return {
-    brief: (ids) => briefs([...ids].sort().join('|'), () => guide.brief(ids)),
+    brief: async (ids) =>
+      new Map(await briefs([...ids].sort().join('|'), async () => [...(await guide.brief(ids))])),
     article: (title) => articles(title, () => guide.article(title)),
   };
 }

@@ -1,0 +1,34 @@
+{
+  "name": "claude-haiku-5-5",
+  "summary": {
+    "cases": 28,
+    "understood": 27,
+    "checks": {
+      "passed": 104,
+      "all": 105
+    },
+    "fits": {
+      "passed": 19,
+      "all": 23
+    },
+    "distanceOff": 0.07204997839034644,
+    "stops": {
+      "wanted": 16,
+      "passed": 15
+    },
+    "texts": {
+      "written": 23,
+      "rejected": 6
+    },
+    "costUsd": {
+      "total": 0.022835,
+      "perCase": 0.0008155357142857143
+    },
+    "seconds": {
+      "typical": 1.47,
+      "slowest": 8.046
+    },
+    "failedCalls": 1,
+    "notMeasured": 0
+  }
+}
