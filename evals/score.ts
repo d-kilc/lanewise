@@ -124,7 +124,7 @@ export function details(results: CaseResult[]): string {
         '',
         `${r.tests}. Outcome: ${r.outcome}.${missed.length ? ` **Missed:** ${missed.join(', ')}.` : ''}`,
         ...(r.broken ? ['', `Loops not measured: ${r.broken}.`] : []),
-        ...(r.ride ? ['', `Asked for ${r.ride.targetKm.toFixed(1)} km, got ${r.ride.loopsKm.map((km) => km.toFixed(1)).join(', ') || 'no loop'}${r.ride.metRequest ? '' : ' (near misses)'}.`] : []), // prettier-ignore
+        ...(r.ride ? ['', `Asked for ${r.ride.targetKm.toFixed(1)} km, got ${r.ride.loopsKm.map((km) => km.toFixed(1)).join(', ') || 'no loop'}${r.ride.metRequest || !r.ride.loopsKm.length ? '' : ' (near misses)'}.`] : []), // prettier-ignore
         ...(r.text?.rejected ? ['', `**Turned down:** ${r.text.rejected}`, '', ...r.text.draft.map((t) => `- ${t}`)] : []), // prettier-ignore
         ...(r.text && !r.text.rejected ? ['', ...r.text.shown.map((t) => `- ${t}`)] : []),
       ].join('\n');

@@ -482,11 +482,11 @@ Each one runs through the same code as a visitor's request, on real roads, and i
 | ---------------------------------------------- | --------------- |
 | Understood completely                          | 15 of 28 (54%)  |
 | Single points understood                       | 85 of 103 (83%) |
-| Rides with loops that fit everything asked for | 12 of 13 (92%)  |
-| Loops off the distance asked for, on average   | 6.8%            |
-| Stops asked for that loops pass                | 18 of 19 (95%)  |
+| Rides with loops that fit everything asked for | 18 of 20 (90%)  |
+| Loops off the distance asked for, on average   | 6.2%            |
+| Stops asked for that loops pass                | 17 of 18 (94%)  |
 
-The last three rows cover 13 of 21 rides. The map data server went down during the run, and loops made without it aren't scored. Every case is in [`evals/results`](evals/results/stand-in.md).
+The last three rows cover 20 of 21 rides. For the other one, the map data server took too long to answer, and rides without its data aren't scored. Every case is in [`evals/results`](evals/results/stand-in.md).
 
 ```bash
 npm run evaluate                                      # shows the cost, and calls nothing

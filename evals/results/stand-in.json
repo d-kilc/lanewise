@@ -8,13 +8,13 @@
       "all": 103
     },
     "fits": {
-      "passed": 12,
-      "all": 13
+      "passed": 18,
+      "all": 20
     },
-    "distanceOff": 0.06774242862667981,
+    "distanceOff": 0.061827353290716425,
     "stops": {
-      "wanted": 19,
-      "passed": 18
+      "wanted": 18,
+      "passed": 17
     },
     "texts": {
       "written": 0,
@@ -29,6 +29,6 @@
       "slowest": null
     },
     "failedCalls": 0,
-    "notMeasured": 8
+    "notMeasured": 1
   }
 }
