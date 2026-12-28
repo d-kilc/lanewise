@@ -2,7 +2,7 @@
 
 Turns a plain-English request, such as "2 hours, mostly flat, quiet roads, coffee halfway", into real, rideable bike loops.
 
-**Status: milestone 1 of 5.** Only the loop generator exists. There is no app yet, and nothing here calls Claude.
+**Status: milestone 2 of 5.** The loop generator, place search and usage limits exist and are tested. The app is only a placeholder page so far, and nothing here calls Claude yet.
 
 ## See the loops
 
@@ -17,13 +17,16 @@ open review/out/index.html
 
 This makes loops for five varied places (Bath, Utrecht, Girona, Boulder and Galway) and builds one page for judging them. The first run takes a few minutes, because it calls shared servers slowly on purpose. Answers are saved in `.cache/`, so later runs are quick.
 
-| Command | What it does |
-|---|---|
-| `npm run loops -- --places=bath,galway` | Only some places |
-| `npm run loops -- --engine=ors` | Only one routing engine (`brouter` or `ors`) |
-| `npm run loops -- --offline` | Saved answers only, for retuning the scoring |
-| `npm test` | Unit tests |
-| `npm run typecheck` | Strict type check |
+| Command                                                     | What it does                                  |
+| ----------------------------------------------------------- | --------------------------------------------- |
+| `npm run dev`                                               | Runs the app at http://localhost:3000         |
+| `npm run check`                                             | Every check and test, plus a production build |
+| `npm test`                                                  | Unit tests                                    |
+| `npm run typecheck`, `npm run lint`, `npm run format:check` | One check at a time                           |
+| `npm run format`                                            | Fixes formatting                              |
+| `npm run loops -- --places=bath,galway`                     | Loops for only some places                    |
+| `npm run loops -- --engine=ors`                             | Only one routing engine (`brouter` or `ors`)  |
+| `npm run loops -- --offline`                                | Saved answers only, for retuning the scoring  |
 
 To include openrouteservice, copy `.env.example` to `.env.local` and add a key. Without one it is skipped.
 
@@ -44,17 +47,34 @@ Each request is limited to six routing calls, plus the one lookup in step 1, whi
 
 Both engines made loops for the same five places on 27 December 2026. Main and secondary road shares were then measured the same way for both, from OpenStreetMap. Ranges cover the loops offered.
 
-| Place and request | openrouteservice, our loops | BRouter |
-|---|---|---|
-| Bath, 40 km, quiet | 3 loops, 3 to 7% main or secondary | 3 loops, 6 to 15% |
-| Utrecht, 32 km, flat and quiet | 3 loops, 0 to 1% | 3 loops, 0 to 1% |
-| Girona, 70 km, hilly road ride | 1 loop, 1,029 m climbing | 3 loops, 751 to 879 m climbing |
-| Boulder, 50 km, flat and quiet | 1 near miss | 2 near misses |
-| Galway, 45 km, quiet | Nothing good enough | 1 loop, 31% |
+| Place and request              | openrouteservice, our loops        | BRouter                        |
+| ------------------------------ | ---------------------------------- | ------------------------------ |
+| Bath, 40 km, quiet             | 3 loops, 3 to 7% main or secondary | 3 loops, 6 to 15%              |
+| Utrecht, 32 km, flat and quiet | 3 loops, 0 to 1%                   | 3 loops, 0 to 1%               |
+| Girona, 70 km, hilly road ride | 1 loop, 1,029 m climbing           | 3 loops, 751 to 879 m climbing |
+| Boulder, 50 km, flat and quiet | 1 near miss                        | 2 near misses                  |
+| Galway, 45 km, quiet           | Nothing good enough                | 1 loop, 31%                    |
 
 BRouter does better in Boulder and Galway because it can be steered away from traffic. But its public server isn't meant for apps and often dropped requests, so using it would mean paying for a server. openrouteservice is hosted, free up to 2,000 routes a day, and usually answers in about a second. The app talks to either through one interface, so this can change later.
 
 openrouteservice also has its own loop generator. Ours did better in four of the five places and isn't tied to its 100 km limit.
+
+## Usage limits
+
+Every limit is checked on the server, before the call it protects. All can be changed with environment variables, listed in `.env.example`.
+
+| Limit                           | Starting value                                              |
+| ------------------------------- | ----------------------------------------------------------- |
+| Message length                  | 500 characters                                              |
+| Requests per visitor            | 5 a minute, 20 a day                                        |
+| Claude calls per request        | 2, plus 1 retry                                             |
+| Claude budget for the whole app | $2 a day                                                    |
+| Routes per request              | 6                                                           |
+| Routes for the whole app        | 1,600 a day and 32 a minute, which is 80% of the free quota |
+
+- **Simultaneous requests can't overspend.** A call first reserves the most it could cost. Checking and counting happen in one step inside Redis, so two requests can't both take the last of the budget. The reservation is corrected to the real cost afterwards.
+- **If usage can't be counted, nothing paid runs.** That covers a missing store as well as one that is down.
+- **Visitors are counted by a code that changes daily.** The app doesn't store their addresses.
 
 ## Known limits
 

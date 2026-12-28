@@ -10,7 +10,10 @@ import type { RoutingProvider } from '../src/routing/types';
 import { LANE, SQUARE, START, toRoute, walk } from './shapes';
 
 const VAGUE = { ...LANE, road: 'road' as const };
-const way = (path: LonLat[], tags: Record<string, string>) => ({ tags, geometry: path.map(([lon, lat]) => ({ lon, lat })) });
+const way = (path: LonLat[], tags: Record<string, string>) => ({
+  tags,
+  geometry: path.map(([lon, lat]) => ({ lon, lat })),
+});
 const north = walk([[0, 2000]]);
 
 describe('filling in road types', () => {
@@ -23,7 +26,9 @@ describe('filling in road types', () => {
 
   it('is not fooled by a main road it only crosses', () => {
     const across = walk([[90, 400]], destination(destination(START, 0, 1_000), 270, 200));
-    const { edges } = indexRoads([way(across, { highway: 'primary' })], START, 5_000).refine(toRoute(north, VAGUE));
+    const { edges } = indexRoads([way(across, { highway: 'primary' })], START, 5_000).refine(
+      toRoute(north, VAGUE),
+    );
     expect(edges.every((e) => e.road === 'lane')).toBe(true);
   });
 
@@ -50,7 +55,12 @@ describe('filling in road types', () => {
       through: async () => ({ route, reported: { distanceM: 10_000, ascentM: 0 } }),
       roundTrip: () => Promise.reject(new Error('not used')),
     };
-    const provider = withRoadTypes(engine, createOverpassRoads({ fetch: async () => response }), START, 10_000);
+    const provider = withRoadTypes(
+      engine,
+      createOverpassRoads({ fetch: async () => response }),
+      START,
+      10_000,
+    );
     const result = await provider.through({ bike: 'hybrid', hills: 'any', waypoints: [START, START] });
     expect(result.route).toBe(route);
     expect(await provider.roadTypesKnown).toBe(false);
@@ -72,9 +82,12 @@ describe('avoiding busy roads', () => {
     const fetch = vi.fn(async () => new Response('{}', { status: 404 }));
     const ride = { bike: 'hybrid', hills: 'any', waypoints: [START, START] } as const;
     const avoid = [{ at: START, radiusM: 15 }, { at: north[20]!, radiusM: 15 }]; // prettier-ignore
-    await createOrs({ apiKey: 'k', fetch }).through({ ...ride, waypoints: [...ride.waypoints], avoid }).catch(() => undefined);
+    await createOrs({ apiKey: 'k', fetch })
+      .through({ ...ride, waypoints: [...ride.waypoints], avoid })
+      .catch(() => undefined);
     const [, init] = (fetch.mock.calls as unknown as [string, RequestInit][])[0]!;
-    const shapes = (JSON.parse(String(init.body)) as { options: { avoid_polygons: GeoJSON.MultiPolygon } }).options.avoid_polygons;
+    const shapes = (JSON.parse(String(init.body)) as { options: { avoid_polygons: GeoJSON.MultiPolygon } })
+      .options.avoid_polygons;
     expect(shapes.type).toBe('MultiPolygon');
     expect(shapes.coordinates).toHaveLength(2);
     for (const [ring] of shapes.coordinates) expect(ring![0]).toEqual(ring!.at(-1));

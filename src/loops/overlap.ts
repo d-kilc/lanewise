@@ -143,11 +143,7 @@ export function findRepeats(points: RoutePoint[]): RepeatedSection[] {
       firstFromM,
       firstToM,
       direction,
-      kind: touchesStart
-        ? 'start'
-        : direction === 'opposite' && turnaround < 150
-          ? 'spur'
-          : 'doubling-back',
+      kind: touchesStart ? 'start' : direction === 'opposite' && turnaround < 150 ? 'spur' : 'doubling-back',
     });
   };
   for (const hit of hits) {

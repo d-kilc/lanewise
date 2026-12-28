@@ -1,0 +1,7 @@
+node_modules
+.next
+.cache
+review/out
+tests/fixtures
+package-lock.json
+next-env.d.ts

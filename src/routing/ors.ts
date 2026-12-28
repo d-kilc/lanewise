@@ -160,7 +160,8 @@ export function createOrs(options: OrsOptions): RoutingProvider {
         ? new RoutingError('rate-limited', 'openrouteservice daily quota is used up')
         : new RoutingError('unauthorised', 'openrouteservice rejected the API key');
     }
-    if (response.status === 429) throw new RoutingError('rate-limited', 'openrouteservice minute limit reached');
+    if (response.status === 429)
+      throw new RoutingError('rate-limited', 'openrouteservice minute limit reached');
     if (response.status === 404) {
       throw new RoutingError('no-route', `openrouteservice 404: ${body.slice(0, 200)}`);
     }

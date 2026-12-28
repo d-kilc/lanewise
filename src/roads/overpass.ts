@@ -41,7 +41,9 @@ export function indexRoads(ways: Way[], centre: LonLat, reachM: number): RoadInd
   for (const { tags, geometry } of ways) {
     const road = CLASS[(tags['highway'] ?? '').replace(/_link$/, '')];
     if (!road) continue;
-    const alongside = ['cycleway', 'cycleway:left', 'cycleway:right', 'cycleway:both'].map((key) => tags[key]);
+    const alongside = ['cycleway', 'cycleway:left', 'cycleway:right', 'cycleway:both'].map(
+      (key) => tags[key],
+    );
     const facts = {
       road,
       name: tags['name'] ?? tags['ref'] ?? null,
@@ -114,7 +116,12 @@ export function createOverpassRoads(options: { baseUrl?: string; fetch?: FetchLi
       // Rounded outwards to about 1 km, so nearby requests can share a saved answer.
       const edge = (bearing: number, axis: 0 | 1, round: (n: number) => number) =>
         (round(destination(centre, bearing, reachM)[axis] * 100) / 100).toFixed(2);
-      const box = [edge(180, 1, Math.floor), edge(270, 0, Math.floor), edge(0, 1, Math.ceil), edge(90, 0, Math.ceil)];
+      const box = [
+        edge(180, 1, Math.floor),
+        edge(270, 0, Math.floor),
+        edge(0, 1, Math.ceil),
+        edge(90, 0, Math.ceil),
+      ];
       const query = `[out:json][timeout:15];way["highway"~"^(trunk|primary|secondary|tertiary)(_link)?$"](${box.join(',')});out tags geom qt;`;
       const response = await doFetch(baseUrl, {
         method: 'POST',

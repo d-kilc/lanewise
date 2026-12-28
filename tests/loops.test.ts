@@ -80,7 +80,17 @@ describe('trimming detours', () => {
   });
 
   it('never leaves a jump between neighbouring points', () => {
-    const path = squareWith((j) => thereAndBack(walk([[270, 300], [200, 250]], j)));
+    const path = squareWith((j) =>
+      thereAndBack(
+        walk(
+          [
+            [270, 300],
+            [200, 250],
+          ],
+          j,
+        ),
+      ),
+    );
     const { route } = trimDetours(toRoute(path));
     for (let i = 1; i < route.points.length; i++) {
       const a = route.points[i - 1]!;
@@ -114,7 +124,9 @@ describe('finding narrow detours', () => {
   it('leaves ordinary corners and mountain hairpins alone', () => {
     expect(findFingers(pointsOf(SQUARE))).toEqual([]);
     const hairpins = walk([[80, 400], [280, 400], [80, 400], [280, 400], [80, 400], [280, 400], [80, 400]]); // prettier-ignore
-    expect(findFingers(pointsOf([...walk([[90, 5000]]), ...hairpins.map((p) => [p[0] + 0.0718, p[1]] as const)]))).toEqual([]);
+    expect(
+      findFingers(pointsOf([...walk([[90, 5000]]), ...hairpins.map((p) => [p[0] + 0.0718, p[1]] as const)])),
+    ).toEqual([]);
   });
 
   it('bypasses the detour using points that are on the ride', () => {
@@ -204,7 +216,12 @@ describe('judging', () => {
     ['wrong length', toRoute(SQUARE), { ...target, distanceM: 20_000 }, /shorter than asked/],
     ['an out-and-back', toRoute(thereAndBack(walk([[0, 5000]]))), target, /same ground twice/],
     ['a main road', toRoute(SQUARE, { ...LANE, road: 'main' }), target, /main roads/],
-    ['a dirt track on a road bike', toRoute(SQUARE, { ...LANE, surface: 'unpaved' }), { ...target, bike: 'road' as const }, /unpaved/],
+    [
+      'a dirt track on a road bike',
+      toRoute(SQUARE, { ...LANE, surface: 'unpaved' }),
+      { ...target, bike: 'road' as const },
+      /unpaved/,
+    ],
     ['a ferry', toRoute(SQUARE, { ...LANE, road: 'ferry' }), target, /ferry/],
   ])('rejects %s and says why', (_, route, wanted, reason) => {
     expect(reasons(judge(measure(route), wanted))).toMatch(reason);
@@ -313,7 +330,11 @@ describe('choosing where to look next', () => {
       // Everything west of the start is water.
       hasRoadNear: async (points) => points.map(([lon]) => lon > START[0] - 0.02),
     };
-    await generateLoops(provider, { start: START, target: { ...target, distanceM: 30_000 }, strategy: 'ring' });
+    await generateLoops(provider, {
+      start: START,
+      target: { ...target, distanceM: 30_000 },
+      strategy: 'ring',
+    });
     expect(asked.length).toBeGreaterThan(0);
     expect(asked.length).toBeLessThanOrEqual(6);
     expect(asked.every((side) => side > 0)).toBe(true);

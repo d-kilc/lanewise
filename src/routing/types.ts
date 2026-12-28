@@ -109,8 +109,9 @@ export class RoutingError extends Error {
   constructor(
     readonly kind: RoutingErrorKind,
     message: string,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'RoutingError';
   }
 }

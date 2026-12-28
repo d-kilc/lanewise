@@ -65,8 +65,7 @@ export function edgeFromTags(tagString: string): RouteEdge {
   }
 
   const highway = (tags.get('highway') ?? '').replace(/_link$/, '');
-  const road: RoadClass =
-    tags.get('route') === 'ferry' ? 'ferry' : (ROAD_CLASS[highway] ?? 'unknown');
+  const road: RoadClass = tags.get('route') === 'ferry' ? 'ferry' : (ROAD_CLASS[highway] ?? 'unknown');
 
   const recorded = tags.get('surface');
   const trackType = tags.get('tracktype');
@@ -180,7 +179,9 @@ export function createBRouter(options: BRouterOptions = {}): RoutingProvider {
       call(prefs, {
         lonlats: waypoints.map(([lon, lat]) => `${lon.toFixed(6)},${lat.toFixed(6)}`).join('|'),
         ...(avoid.length && {
-          nogos: avoid.map(({ at, radiusM }) => `${at[0].toFixed(6)},${at[1].toFixed(6)},${radiusM}`).join('|'),
+          nogos: avoid
+            .map(({ at, radiusM }) => `${at[0].toFixed(6)},${at[1].toFixed(6)},${radiusM}`)
+            .join('|'),
         }),
       }),
     roundTrip: ({ start, lengthM, seed, ...prefs }) =>

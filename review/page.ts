@@ -1,4 +1,11 @@
-import { LngLatBounds, Map as MapLibre, Marker, NavigationControl, ScaleControl, setWorkerUrl } from 'maplibre-gl';
+import {
+  LngLatBounds,
+  Map as MapLibre,
+  Marker,
+  NavigationControl,
+  ScaleControl,
+  setWorkerUrl,
+} from 'maplibre-gl';
 import type { GeoJSONSource } from 'maplibre-gl';
 import { distanceM } from '../src/geo/geometry';
 import type { LonLat } from '../src/geo/geometry';
@@ -136,7 +143,13 @@ map.on('load', () => {
     map.addSource(id, { type: 'geojson', data: collection([]) });
   }
   const round = { 'line-cap': 'round', 'line-join': 'round' } as const;
-  map.addLayer({ id: 'others-case', type: 'line', source: 'others', layout: round, paint: { 'line-color': '#fff', 'line-width': 7, 'line-opacity': 0.8 } });
+  map.addLayer({
+    id: 'others-case',
+    type: 'line',
+    source: 'others',
+    layout: round,
+    paint: { 'line-color': '#fff', 'line-width': 7, 'line-opacity': 0.8 },
+  });
   for (const [letter, { colour, dash, cap }] of Object.entries(LOOK)) {
     map.addLayer({
       id: `others-${letter}`,
@@ -147,11 +160,45 @@ map.on('load', () => {
       paint: { 'line-color': colour, 'line-width': 4, 'line-dasharray': dash },
     });
   }
-  map.addLayer({ id: 'repeats', type: 'line', source: 'repeats', layout: round, paint: { 'line-color': '#f2b705', 'line-width': 17, 'line-opacity': 0.75 } });
-  map.addLayer({ id: 'selected-case', type: 'line', source: 'selected', layout: round, paint: { 'line-color': '#fff', 'line-width': 9 } });
-  map.addLayer({ id: 'selected', type: 'line', source: 'selected', layout: round, paint: { 'line-color': ['get', 'colour'], 'line-width': 5.5 } });
-  map.addLayer({ id: 'busy', type: 'line', source: 'busy', layout: { 'line-join': 'round' }, paint: { 'line-color': '#1c0b0a', 'line-width': 2.5 } });
-  map.addLayer({ id: 'arrows', type: 'symbol', source: 'selected', layout: { 'symbol-placement': 'line', 'symbol-spacing': 130, 'icon-image': 'loop-arrow', 'icon-allow-overlap': true } });
+  map.addLayer({
+    id: 'repeats',
+    type: 'line',
+    source: 'repeats',
+    layout: round,
+    paint: { 'line-color': '#f2b705', 'line-width': 17, 'line-opacity': 0.75 },
+  });
+  map.addLayer({
+    id: 'selected-case',
+    type: 'line',
+    source: 'selected',
+    layout: round,
+    paint: { 'line-color': '#fff', 'line-width': 9 },
+  });
+  map.addLayer({
+    id: 'selected',
+    type: 'line',
+    source: 'selected',
+    layout: round,
+    paint: { 'line-color': ['get', 'colour'], 'line-width': 5.5 },
+  });
+  map.addLayer({
+    id: 'busy',
+    type: 'line',
+    source: 'busy',
+    layout: { 'line-join': 'round' },
+    paint: { 'line-color': '#1c0b0a', 'line-width': 2.5 },
+  });
+  map.addLayer({
+    id: 'arrows',
+    type: 'symbol',
+    source: 'selected',
+    layout: {
+      'symbol-placement': 'line',
+      'symbol-spacing': 130,
+      'icon-image': 'loop-arrow',
+      'icon-allow-overlap': true,
+    },
+  });
   for (const letter of Object.keys(LOOK)) {
     map.on('click', `others-${letter}`, () => select(ride.loops.find((l) => l.letter === letter) ?? null));
     map.on('mouseenter', `others-${letter}`, () => (map.getCanvas().style.cursor = 'pointer'));
@@ -168,7 +215,12 @@ function drawMap(fit: boolean) {
   if (!ready) return;
   const set = (id: string, features: GeoJSON.Feature[]) =>
     (map.getSource(id) as GeoJSONSource).setData(collection(features));
-  set('others', offered().filter((l) => l !== loop).map((l) => lines([l.line], { letter: l.letter })));
+  set(
+    'others',
+    offered()
+      .filter((l) => l !== loop)
+      .map((l) => lines([l.line], { letter: l.letter })),
+  );
   set('selected', loop ? [lines([loop.line], { colour: look(loop).colour })] : []);
 
   const busy: LonLat[][] = [];
@@ -180,16 +232,24 @@ function drawMap(fit: boolean) {
     }
   }
   set('busy', busy.length ? [lines(busy)] : []);
-  const repeats = loop && show.repeats ? loop.metrics.repeats.map((r) => sliceByDistance(loop!.line, r.fromM, r.toM)) : [];
+  const repeats =
+    loop && show.repeats ? loop.metrics.repeats.map((r) => sliceByDistance(loop!.line, r.fromM, r.toM)) : [];
   set('repeats', repeats.length ? [lines(repeats)] : []);
 
   cursor.remove();
   markers.forEach((m) => m.remove());
   markers = offered().map((l) => {
-    const at = clearestSpot(l, offered().filter((other) => other !== l));
-    return new Marker({ element: el('div', { class: 'pin', style: `--loop:${look(l).colour}` }, l.letter!) }).setLngLat([...at]).addTo(map);
+    const at = clearestSpot(
+      l,
+      offered().filter((other) => other !== l),
+    );
+    return new Marker({ element: el('div', { class: 'pin', style: `--loop:${look(l).colour}` }, l.letter!) })
+      .setLngLat([...at])
+      .addTo(map);
   });
-  markers.push(new Marker({ element: el('div', { class: 'pin start' }, 'Start') }).setLngLat([...ride.start]).addTo(map));
+  markers.push(
+    new Marker({ element: el('div', { class: 'pin start' }, 'Start') }).setLngLat([...ride.start]).addTo(map),
+  );
 
   if (fit) {
     const bounds = new LngLatBounds();
@@ -229,27 +289,68 @@ function profile(l: ReviewLoop): HTMLElement {
   const path = l.line.map((_, i) => `${x(along[i]!).toFixed(1)},${y(known[i]!).toFixed(1)}`).join('L');
   const colour = look(l).colour;
 
-  const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, tabindex: 0, role: 'img', 'aria-label': `Elevation from ${Math.round(min)} to ${Math.round(max)} metres. Use the arrow keys to move along the ride.` });
+  const root = svg('svg', {
+    viewBox: `0 0 ${W} ${H}`,
+    tabindex: 0,
+    role: 'img',
+    'aria-label': `Elevation from ${Math.round(min)} to ${Math.round(max)} metres. Use the arrow keys to move along the ride.`,
+  });
   for (let e = lo; e <= hi; e += step) {
     root.append(svg('line', { x1: left, x2: W - right, y1: y(e), y2: y(e), stroke: '#e4e8e3' }));
-    root.append(Object.assign(svg('text', { x: left - 6, y: y(e) + 4, 'text-anchor': 'end' }), { textContent: e === hi ? `${e} m` : `${e}` }));
+    root.append(
+      Object.assign(svg('text', { x: left - 6, y: y(e) + 4, 'text-anchor': 'end' }), {
+        textContent: e === hi ? `${e} m` : `${e}`,
+      }),
+    );
   }
-  root.append(svg('path', { d: `M${x(0)},${y(lo)}L${path}L${x(total)},${y(lo)}Z`, fill: colour, 'fill-opacity': 0.12 }));
-  root.append(svg('path', { d: `M${path}`, fill: 'none', stroke: colour, 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+  root.append(
+    svg('path', { d: `M${x(0)},${y(lo)}L${path}L${x(total)},${y(lo)}Z`, fill: colour, 'fill-opacity': 0.12 }),
+  );
+  root.append(
+    svg('path', {
+      d: `M${path}`,
+      fill: 'none',
+      stroke: colour,
+      'stroke-width': 2,
+      'stroke-linejoin': 'round',
+    }),
+  );
   let from = 0;
   for (const [until, calm] of l.calm) {
     const height = calm === 'busy' ? 9 : 5;
-    root.append(svg('rect', { x: x(along[from]!), y: H - bottom + 5 + (9 - height), width: Math.max(0.6, x(along[until]!) - x(along[from]!)), height, fill: CALM[calm].colour }));
+    root.append(
+      svg('rect', {
+        x: x(along[from]!),
+        y: H - bottom + 5 + (9 - height),
+        width: Math.max(0.6, x(along[until]!) - x(along[from]!)),
+        height,
+        fill: CALM[calm].colour,
+      }),
+    );
     from = until;
   }
   const kmStep = [2, 5, 10, 20].find((s) => total / 1000 / s <= 6) ?? 20;
   for (let k = 0; k * 1000 < total; k += kmStep) {
-    root.append(Object.assign(svg('text', { x: x(k * 1000), y: H - 6, 'text-anchor': k === 0 ? 'start' : 'middle' }), { textContent: k === 0 ? '0 km' : String(k) }));
+    root.append(
+      Object.assign(svg('text', { x: x(k * 1000), y: H - 6, 'text-anchor': k === 0 ? 'start' : 'middle' }), {
+        textContent: k === 0 ? '0 km' : String(k),
+      }),
+    );
   }
-  const hair = svg('line', { y1: top, y2: H - bottom, stroke: '#1c211e', 'stroke-width': 1, visibility: 'hidden' });
+  const hair = svg('line', {
+    y1: top,
+    y2: H - bottom,
+    stroke: '#1c211e',
+    'stroke-width': 1,
+    visibility: 'hidden',
+  });
   root.append(hair);
 
-  const readout = el('p', { class: 'readout muted', 'aria-live': 'polite' }, 'Point at the profile to see that spot on the map.');
+  const readout = el(
+    'p',
+    { class: 'readout muted', 'aria-live': 'polite' },
+    'Point at the profile to see that spot on the map.',
+  );
   let index = 0;
   const move = (i: number) => {
     index = Math.max(0, Math.min(l.line.length - 1, i));
@@ -272,7 +373,13 @@ function profile(l: ReviewLoop): HTMLElement {
     event.preventDefault();
     move(index + (key === 'ArrowRight' ? 1 : -1) * Math.ceil(l.line.length / 80));
   });
-  const legend = el('ul', { class: 'legend' }, ...(Object.keys(CALM) as Calm[]).filter((c) => l.metrics.calmM[c] > 0).map((c) => el('li', {}, el('i', { style: `background:${CALM[c].colour}` }), CALM[c].label)));
+  const legend = el(
+    'ul',
+    { class: 'legend' },
+    ...(Object.keys(CALM) as Calm[])
+      .filter((c) => l.metrics.calmM[c] > 0)
+      .map((c) => el('li', {}, el('i', { style: `background:${CALM[c].colour}` }), CALM[c].label)),
+  );
   return el('div', { class: 'profile' }, root, readout, legend);
 }
 
@@ -280,14 +387,44 @@ function profile(l: ReviewLoop): HTMLElement {
 function loopRow(l: ReviewLoop): HTMLElement {
   const m = l.metrics;
   const { colour, dash } = look(l);
-  const key = svg('svg', { width: 32, height: 8, 'aria-hidden': 'true' }, svg('line', { x1: 1, x2: 31, y1: 4, y2: 4, stroke: colour, 'stroke-width': 4, 'stroke-dasharray': dash.map((d) => d * 4).join(' ') }));
-  return el('li', {}, el('button', { class: 'loop', type: 'button', 'aria-pressed': l === loop ? 'true' : 'false', style: `--loop:${colour}`, onclick: () => select(l) },
-    l.letter ? el('span', { class: 'badge' }, l.letter) : key,
-    el('span', { class: 'main' }, `${km(m.distanceM)}, ${Math.round(m.ascentM)} m climbing`),
-    el('span', { class: 'score', title: 'Score out of 100' }, String(Math.round(l.score))),
-    el('span', { class: 'sub' }, l.leftOut.length ? l.leftOut.join('; ') : `${pct(m.calmM.quiet, m.distanceM)} quiet, ${pct(m.calmM.busy, m.distanceM)} busy, ${pct(m.repeatedM, m.distanceM)} ridden twice`),
-    l.misses.length > 0 && el('span', { class: 'sub miss' }, `Falls short: ${l.misses.join('; ')}`),
-  ));
+  const key = svg(
+    'svg',
+    { width: 32, height: 8, 'aria-hidden': 'true' },
+    svg('line', {
+      x1: 1,
+      x2: 31,
+      y1: 4,
+      y2: 4,
+      stroke: colour,
+      'stroke-width': 4,
+      'stroke-dasharray': dash.map((d) => d * 4).join(' '),
+    }),
+  );
+  return el(
+    'li',
+    {},
+    el(
+      'button',
+      {
+        class: 'loop',
+        type: 'button',
+        'aria-pressed': l === loop ? 'true' : 'false',
+        style: `--loop:${colour}`,
+        onclick: () => select(l),
+      },
+      l.letter ? el('span', { class: 'badge' }, l.letter) : key,
+      el('span', { class: 'main' }, `${km(m.distanceM)}, ${Math.round(m.ascentM)} m climbing`),
+      el('span', { class: 'score', title: 'Score out of 100' }, String(Math.round(l.score))),
+      el(
+        'span',
+        { class: 'sub' },
+        l.leftOut.length
+          ? l.leftOut.join('; ')
+          : `${pct(m.calmM.quiet, m.distanceM)} quiet, ${pct(m.calmM.busy, m.distanceM)} busy, ${pct(m.repeatedM, m.distanceM)} ridden twice`,
+      ),
+      l.misses.length > 0 && el('span', { class: 'sub miss' }, `Falls short: ${l.misses.join('; ')}`),
+    ),
+  );
 }
 
 function facts(l: ReviewLoop): HTMLElement {
@@ -295,28 +432,100 @@ function facts(l: ReviewLoop): HTMLElement {
   const d = m.distanceM;
   const off = d / ride.target.distanceM - 1;
   const row = (name: string, value: string, note?: string, warn = false) =>
-    el('tr', {}, el('th', { scope: 'row' }, name), el('td', { class: warn ? 'warn' : undefined }, value, note ? el('span', { class: 'note' }, note) : null));
+    el(
+      'tr',
+      {},
+      el('th', { scope: 'row' }, name),
+      el(
+        'td',
+        { class: warn ? 'warn' : undefined },
+        value,
+        note ? el('span', { class: 'note' }, note) : null,
+      ),
+    );
   const longestLoose = [...m.unpavedStretches].sort((a, b) => b.toM - b.fromM - (a.toM - a.fromM))[0];
-  const lost = l.penalties.filter((p) => p.points >= 0.5).sort((a, b) => b.points - a.points).map((p) => `${p.label.toLowerCase()} −${Math.round(p.points)}`);
-  return el('table', {}, el('tbody', {},
-    row('Distance', km(d), `${Math.abs(off) < 0.005 ? 'exactly' : `${pct(Math.abs(off), 1)} ${off > 0 ? 'over' : 'under'}`} the ${km(ride.target.distanceM, 0)} asked for`, Math.abs(off) > 0.2),
-    row('Climbing', `${Math.round(m.ascentM)} m`, m.steepest && m.steepest.percent >= 1 ? `steepest ${m.steepest.percent.toFixed(0)}% at ${km(m.steepest.atM)}` : 'no real climbs'),
-    row('Roads (estimated)', `${pct(m.calmM.quiet, d)} quiet`, `${pct(m.calmM.moderate, d)} some traffic, ${pct(m.calmM.busy, d)} busy${m.calmM.unknown > 0 ? `, ${pct(m.calmM.unknown, d)} can't tell` : ''}`),
-    row('Main roads', pct(m.mainRoadM, d), m.longestBusyM > 0 ? `longest busy stretch ${km(m.longestBusyM)}` : 'no busy stretches', m.mainRoadM / d > trafficLimits(ride.target.quiet).mainShare),
-    row('Same ground twice', km(m.repeatedM), m.repeats.length ? m.repeats.map((r) => `${km(r.toM - r.fromM)} ${r.kind === 'start' ? 'near the start' : r.kind === 'spur' ? `spur at ${km(r.firstToM)}` : `at ${km(r.fromM)}`}`).join(', ') : 'none', m.repeatedM / d > 0.15),
-    row('Narrow detours', m.fingers.length ? km(m.fingers.reduce((sum, f) => sum + f.wasteM, 0)) : 'none', m.fingers.length ? `goes out and comes back close by at ${m.fingers.map((f) => km(f.fromM)).join(', ')}` : undefined),
-    row('Dead ends removed', String(l.removedCount), l.removedCount ? `${km(l.removedM)} of there-and-back cut out` : undefined),
-    row('Surface', `${pct(m.surfaceM.paved, d)} paved`, `${pct(m.surfaceM.unpaved, d)} unpaved, ${pct(m.surfaceM.unknown, d)} not recorded${longestLoose ? `; longest unpaved stretch ${km(longestLoose.toM - longestLoose.fromM)} at ${km(longestLoose.fromM)}` : ''}`, ride.target.bike === 'road' && m.likelyUnpavedM / d > 0.05),
-    row('Turns', `${m.turnsPerKm.toFixed(1)} per km`, undefined),
-    row('Walking', m.walkM > 20 ? `${Math.round(m.walkM)} m` : 'none on the ride', m.walkNearStartM > 20 ? `plus ${Math.round(m.walkNearStartM)} m near the start` : undefined, m.walkM > 600),
-    row('Score', `${Math.round(l.score)} of 100`, lost.length ? lost.join(', ') : 'nothing lost'),
-    row('How it was made', l.recipe),
-  ));
+  const lost = l.penalties
+    .filter((p) => p.points >= 0.5)
+    .sort((a, b) => b.points - a.points)
+    .map((p) => `${p.label.toLowerCase()} −${Math.round(p.points)}`);
+  return el(
+    'table',
+    {},
+    el(
+      'tbody',
+      {},
+      row(
+        'Distance',
+        km(d),
+        `${Math.abs(off) < 0.005 ? 'exactly' : `${pct(Math.abs(off), 1)} ${off > 0 ? 'over' : 'under'}`} the ${km(ride.target.distanceM, 0)} asked for`,
+        Math.abs(off) > 0.2,
+      ),
+      row(
+        'Climbing',
+        `${Math.round(m.ascentM)} m`,
+        m.steepest && m.steepest.percent >= 1
+          ? `steepest ${m.steepest.percent.toFixed(0)}% at ${km(m.steepest.atM)}`
+          : 'no real climbs',
+      ),
+      row(
+        'Roads (estimated)',
+        `${pct(m.calmM.quiet, d)} quiet`,
+        `${pct(m.calmM.moderate, d)} some traffic, ${pct(m.calmM.busy, d)} busy${m.calmM.unknown > 0 ? `, ${pct(m.calmM.unknown, d)} can't tell` : ''}`,
+      ),
+      row(
+        'Main roads',
+        pct(m.mainRoadM, d),
+        m.longestBusyM > 0 ? `longest busy stretch ${km(m.longestBusyM)}` : 'no busy stretches',
+        m.mainRoadM / d > trafficLimits(ride.target.quiet).mainShare,
+      ),
+      row(
+        'Same ground twice',
+        km(m.repeatedM),
+        m.repeats.length
+          ? m.repeats
+              .map(
+                (r) =>
+                  `${km(r.toM - r.fromM)} ${r.kind === 'start' ? 'near the start' : r.kind === 'spur' ? `spur at ${km(r.firstToM)}` : `at ${km(r.fromM)}`}`,
+              )
+              .join(', ')
+          : 'none',
+        m.repeatedM / d > 0.15,
+      ),
+      row(
+        'Narrow detours',
+        m.fingers.length ? km(m.fingers.reduce((sum, f) => sum + f.wasteM, 0)) : 'none',
+        m.fingers.length
+          ? `goes out and comes back close by at ${m.fingers.map((f) => km(f.fromM)).join(', ')}`
+          : undefined,
+      ),
+      row(
+        'Dead ends removed',
+        String(l.removedCount),
+        l.removedCount ? `${km(l.removedM)} of there-and-back cut out` : undefined,
+      ),
+      row(
+        'Surface',
+        `${pct(m.surfaceM.paved, d)} paved`,
+        `${pct(m.surfaceM.unpaved, d)} unpaved, ${pct(m.surfaceM.unknown, d)} not recorded${longestLoose ? `; longest unpaved stretch ${km(longestLoose.toM - longestLoose.fromM)} at ${km(longestLoose.fromM)}` : ''}`,
+        ride.target.bike === 'road' && m.likelyUnpavedM / d > 0.05,
+      ),
+      row('Turns', `${m.turnsPerKm.toFixed(1)} per km`, undefined),
+      row(
+        'Walking',
+        m.walkM > 20 ? `${Math.round(m.walkM)} m` : 'none on the ride',
+        m.walkNearStartM > 20 ? `plus ${Math.round(m.walkNearStartM)} m near the start` : undefined,
+        m.walkM > 600,
+      ),
+      row('Score', `${Math.round(l.score)} of 100`, lost.length ? lost.join(', ') : 'nothing lost'),
+      row('How it was made', l.recipe),
+    ),
+  );
 }
 
 function heading(kept: ReviewLoop[]): string {
   if (kept.length === 0) return 'No loop was good enough to offer';
-  if (kept.some((l) => l.misses.length)) return `Nothing fully met this request. Closest ${kept.length === 1 ? 'match' : 'matches'}:`;
+  if (kept.some((l) => l.misses.length))
+    return `Nothing fully met this request. Closest ${kept.length === 1 ? 'match' : 'matches'}:`;
   return kept.length === 1 ? 'One loop offered' : `${kept.length} loops offered`;
 }
 
@@ -328,10 +537,15 @@ function select(l: ReviewLoop | null) {
 
 function report(): string {
   const out: string[] = [];
-  for (const e of data.engines) for (const r of e.rides) for (const l of r.loops) {
-    const n = notes[`${e.id}/${r.id}/${l.letter ?? l.recipe}`];
-    if (n?.verdict || n?.note) out.push(`${r.place}, ${l.letter ?? l.recipe} (${e.name}): ${n.verdict ?? 'no verdict'}${n.note ? `. ${n.note}` : ''}`);
-  }
+  for (const e of data.engines)
+    for (const r of e.rides)
+      for (const l of r.loops) {
+        const n = notes[`${e.id}/${r.id}/${l.letter ?? l.recipe}`];
+        if (n?.verdict || n?.note)
+          out.push(
+            `${r.place}, ${l.letter ?? l.recipe} (${e.name}): ${n.verdict ?? 'no verdict'}${n.note ? `. ${n.note}` : ''}`,
+          );
+      }
   return out.length ? out.join('\n') : 'No verdicts yet.';
 }
 
@@ -346,28 +560,132 @@ function render() {
 
   const parts: Child[] = [
     el('h1', {}, 'Would you ride these?'),
-    el('p', { class: 'muted' }, `Real loops from ${engine.name}, made ${data.made}. Pick a place, look at each loop, and give a verdict.`),
-    data.engines.length > 1 && el('div', { class: 'tabs', role: 'group', 'aria-label': 'Routing engine' }, ...data.engines.map((e) => el('button', { type: 'button', 'aria-pressed': e === engine ? 'true' : 'false', onclick: () => { engine = e; open(e.rides.find((r) => r.id === ride.id) ?? e.rides[0]!); } }, e.name))),
-    el('div', { class: 'tabs', role: 'group', 'aria-label': 'Place' }, ...engine.rides.map((r) => el('button', { type: 'button', 'aria-pressed': r === ride ? 'true' : 'false', onclick: () => open(r) }, r.place.split(',')[0]!, el('span', { class: 'done' }, `${judged(r)}/${r.loops.filter((l) => l.letter).length}`)))),
+    el(
+      'p',
+      { class: 'muted' },
+      `Real loops from ${engine.name}, made ${data.made}. Pick a place, look at each loop, and give a verdict.`,
+    ),
+    data.engines.length > 1 &&
+      el(
+        'div',
+        { class: 'tabs', role: 'group', 'aria-label': 'Routing engine' },
+        ...data.engines.map((e) =>
+          el(
+            'button',
+            {
+              type: 'button',
+              'aria-pressed': e === engine ? 'true' : 'false',
+              onclick: () => {
+                engine = e;
+                open(e.rides.find((r) => r.id === ride.id) ?? e.rides[0]!);
+              },
+            },
+            e.name,
+          ),
+        ),
+      ),
+    el(
+      'div',
+      { class: 'tabs', role: 'group', 'aria-label': 'Place' },
+      ...engine.rides.map((r) =>
+        el(
+          'button',
+          { type: 'button', 'aria-pressed': r === ride ? 'true' : 'false', onclick: () => open(r) },
+          r.place.split(',')[0]!,
+          el('span', { class: 'done' }, `${judged(r)}/${r.loops.filter((l) => l.letter).length}`),
+        ),
+      ),
+    ),
     el('p', {}, el('strong', {}, ride.request)),
     el('p', { class: 'muted small' }, `${ride.place}. Tests: ${ride.tests}.`),
     el('h2', {}, heading(kept)),
     el('ul', { class: 'loops' }, ...kept.map(loopRow)),
     loop && el('h2', {}, loop.letter ? `Loop ${loop.letter}` : 'Left-out loop'),
     loop && profile(loop),
-    loop && el('div', { class: 'checks small' },
-      ...([['busy', 'Busy roads on map', '#1c0b0a'], ['repeats', 'Ground covered twice', '#f2b705']] as const).map(([id, label, colour]) =>
-        el('label', {}, el('input', { type: 'checkbox', checked: show[id], onchange: (e: Event) => { show[id] = (e.target as HTMLInputElement).checked; drawMap(false); } }), el('i', { style: `background:${colour}` }), label))),
+    loop &&
+      el(
+        'div',
+        { class: 'checks small' },
+        ...(
+          [
+            ['busy', 'Busy roads on map', '#1c0b0a'],
+            ['repeats', 'Ground covered twice', '#f2b705'],
+          ] as const
+        ).map(([id, label, colour]) =>
+          el(
+            'label',
+            {},
+            el('input', {
+              type: 'checkbox',
+              checked: show[id],
+              onchange: (e: Event) => {
+                show[id] = (e.target as HTMLInputElement).checked;
+                drawMap(false);
+              },
+            }),
+            el('i', { style: `background:${colour}` }),
+            label,
+          ),
+        ),
+      ),
     loop && facts(loop),
     loop?.letter && el('h2', {}, `Your verdict on ${loop.letter}`),
-    loop?.letter && el('div', { class: 'verdict', role: 'group', 'aria-label': 'Verdict' }, ...VERDICTS.map((v) => el('button', { type: 'button', 'aria-pressed': mine?.verdict === v ? 'true' : 'false', onclick: () => { saveNote({ verdict: v }); render(); } }, v))),
-    loop?.letter && Object.assign(el('textarea', { rows: 2, placeholder: 'What’s good or bad about it? (optional)', 'aria-label': 'Notes', oninput: (e: Event) => saveNote({ note: (e.target as HTMLTextAreaElement).value }) }), { value: mine?.note ?? '' }),
+    loop?.letter &&
+      el(
+        'div',
+        { class: 'verdict', role: 'group', 'aria-label': 'Verdict' },
+        ...VERDICTS.map((v) =>
+          el(
+            'button',
+            {
+              type: 'button',
+              'aria-pressed': mine?.verdict === v ? 'true' : 'false',
+              onclick: () => {
+                saveNote({ verdict: v });
+                render();
+              },
+            },
+            v,
+          ),
+        ),
+      ),
+    loop?.letter &&
+      Object.assign(
+        el('textarea', {
+          rows: 2,
+          placeholder: 'What’s good or bad about it? (optional)',
+          'aria-label': 'Notes',
+          oninput: (e: Event) => saveNote({ note: (e.target as HTMLTextAreaElement).value }),
+        }),
+        { value: mine?.note ?? '' },
+      ),
     rest.length > 0 && el('h2', {}, `${rest.length} left out, and why`),
     rest.length > 0 && el('ul', { class: 'loops' }, ...rest.map(loopRow)),
-    el('p', { class: 'muted small', style: 'margin-top:12px' }, `${ride.calls} routing calls${ride.failed ? `, ${ride.failed} came back empty` : ''}. The app will allow 6 per request.`),
+    el(
+      'p',
+      { class: 'muted small', style: 'margin-top:12px' },
+      `${ride.calls} routing calls${ride.failed ? `, ${ride.failed} came back empty` : ''}. The app will allow 6 per request.`,
+    ),
     el('h2', {}, 'When you’re done'),
-    el('p', { class: 'small muted' }, 'Copy your verdicts and paste them into the chat. They’re saved in this browser.'),
-    el('button', { class: 'copy', type: 'button', onclick: async () => { output.hidden = false; output.value = report(); output.select(); await navigator.clipboard?.writeText(output.value).catch(() => undefined); } }, 'Copy my verdicts'),
+    el(
+      'p',
+      { class: 'small muted' },
+      'Copy your verdicts and paste them into the chat. They’re saved in this browser.',
+    ),
+    el(
+      'button',
+      {
+        class: 'copy',
+        type: 'button',
+        onclick: async () => {
+          output.hidden = false;
+          output.value = report();
+          output.select();
+          await navigator.clipboard?.writeText(output.value).catch(() => undefined);
+        },
+      },
+      'Copy my verdicts',
+    ),
     output,
   ];
   panel.replaceChildren(...parts.filter((part): part is Node | string => Boolean(part)));

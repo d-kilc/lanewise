@@ -54,7 +54,14 @@ function engines(): Engine[] {
   const wanted = args.get('engine');
   if (!wanted || wanted === 'brouter') {
     const fetcher = cachedFetch({ inFlight: 1, gapMs: 2_000, offline });
-    list.push({ id: 'brouter', name: 'BRouter', strategy: 'ring', parallel: 1, provider: createBRouter({ fetch: fetcher }), live: fetcher.live });
+    list.push({
+      id: 'brouter',
+      name: 'BRouter',
+      strategy: 'ring',
+      parallel: 1,
+      provider: createBRouter({ fetch: fetcher }),
+      live: fetcher.live,
+    });
   }
   const apiKey = process.env.ORS_API_KEY?.trim();
   if ((!wanted || wanted === 'ors') && apiKey) {
@@ -62,8 +69,24 @@ function engines(): Engine[] {
     const fetcher = cachedFetch({ inFlight: 2, gapMs: 3_000, offline });
     const provider = createOrs({ apiKey, fetch: fetcher });
     const roads = createOverpassRoads({ fetch: cachedFetch({ inFlight: 1, gapMs: 2_000, offline }) });
-    list.unshift({ id: 'ors-ring', name: 'openrouteservice, our loops', strategy: 'ring', parallel: 2, provider, roads, live: fetcher.live });
-    list.push({ id: 'ors-own', name: 'openrouteservice, its own loops', strategy: 'engine', parallel: 2, provider, roads, live: fetcher.live });
+    list.unshift({
+      id: 'ors-ring',
+      name: 'openrouteservice, our loops',
+      strategy: 'ring',
+      parallel: 2,
+      provider,
+      roads,
+      live: fetcher.live,
+    });
+    list.push({
+      id: 'ors-own',
+      name: 'openrouteservice, its own loops',
+      strategy: 'engine',
+      parallel: 2,
+      provider,
+      roads,
+      live: fetcher.live,
+    });
   } else if (wanted === 'ors') {
     throw new Error('ORS_API_KEY is empty. Add it to .env.local first.');
   }
@@ -133,8 +156,12 @@ async function run(engine: Engine): Promise<ReviewEngine> {
             : ['passed, but three better loops were found'];
         return toReview(c, null, reasons);
       });
-    const list = picked.map((c) => `${(c.metrics.distanceM / 1000).toFixed(1)} km (${Math.round(c.verdict.score)})`).join(', ');
-    console.log(`${ride.id.padEnd(8)} ${metRequest ? 'offered' : 'closest'} ${list || 'none'}; left out ${rest.length}; failed ${result.failures.length}${result.failures.map((f) => ` [${f.kind}]`).join('')}`);
+    const list = picked
+      .map((c) => `${(c.metrics.distanceM / 1000).toFixed(1)} km (${Math.round(c.verdict.score)})`)
+      .join(', ');
+    console.log(
+      `${ride.id.padEnd(8)} ${metRequest ? 'offered' : 'closest'} ${list || 'none'}; left out ${rest.length}; failed ${result.failures.length}${result.failures.map((f) => ` [${f.kind}]`).join('')}`,
+    );
     rides.push({ ...ride, calls: result.calls, failed: result.failures.length, loops: [...loops, ...rest] });
   }
   return { id: engine.id, name: engine.name, attribution: engine.provider.attribution, rides };
@@ -188,7 +215,9 @@ if (done.length > 0 && !args.has('fetch-only')) {
   await writeFile(file, html);
   console.log(`\nPage: ${file} (${(html.length / 1e6).toFixed(1)} MB)`);
 }
-console.log(`${[...new Set(list.map((e) => e.live))].reduce((s, live) => s + live(), 0)} live calls, ${Math.round((Date.now() - started) / 1000)} s`);
+console.log(
+  `${[...new Set(list.map((e) => e.live))].reduce((s, live) => s + live(), 0)} live calls, ${Math.round((Date.now() - started) / 1000)} s`,
+);
 if (!process.env.ORS_API_KEY?.trim()) {
   console.log('openrouteservice was skipped: ORS_API_KEY in .env.local is empty.');
 }

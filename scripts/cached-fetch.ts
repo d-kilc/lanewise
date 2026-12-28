@@ -33,7 +33,10 @@ export function cachedFetch(options: {
   };
 
   const run: FetchLike = async (url, init) => {
-    const id = createHash('sha256').update(`${url}\n${String(init?.body ?? '')}`).digest('hex').slice(0, 24);
+    const id = createHash('sha256')
+      .update(`${url}\n${String(init?.body ?? '')}`)
+      .digest('hex')
+      .slice(0, 24);
     const file = join(DIR, `${id}.json`);
     try {
       const saved = JSON.parse(await readFile(file, 'utf8')) as { status: number; body: string };
@@ -58,7 +61,12 @@ export function cachedFetch(options: {
         // A refusal means stop, not try harder.
         if (response.status === 403 || response.status === 429) refused = true;
         // Keep real answers, including "no route here". Never keep an outage or a quota error.
-        if (response.ok || /not mapped|no track found|island|route could not be found|find routable point/i.test(body.slice(0, 400))) {
+        if (
+          response.ok ||
+          /not mapped|no track found|island|route could not be found|find routable point/i.test(
+            body.slice(0, 400),
+          )
+        ) {
           await mkdir(DIR, { recursive: true });
           await writeFile(file, JSON.stringify({ status: response.status, body }));
         }

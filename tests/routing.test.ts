@@ -10,7 +10,8 @@ import type { RoutingProvider } from '../src/routing/types';
 import { SQUARE, START, toRoute, walk } from './shapes';
 
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
-const reply = (body: string, status = 200, headers = {}) => vi.fn(async () => new Response(body, { status, headers }));
+const reply = (body: string, status = 200, headers = {}) =>
+  vi.fn(async () => new Response(body, { status, headers }));
 const ride = { bike: 'hybrid', hills: 'flat' } as const;
 const between = { ...ride, waypoints: [START, [-2.36, 51.39]] as [number, number][] };
 
@@ -23,7 +24,10 @@ describe('BRouter', () => {
   });
 
   it.each([
-    ['highway=secondary surface=asphalt estimated_traffic_class=4', { road: 'secondary', surface: 'paved', traffic: 4, rideable: true }],
+    [
+      'highway=secondary surface=asphalt estimated_traffic_class=4',
+      { road: 'secondary', surface: 'paved', traffic: 4, rideable: true },
+    ],
     ['highway=primary_link cycleway:right=track', { road: 'main', separatedTrack: true }],
     ['highway=tertiary cycleway=lane', { road: 'tertiary', paintedLane: true, separatedTrack: false }],
     ['highway=track tracktype=grade3', { road: 'track', surface: 'unpaved' }],
@@ -52,7 +56,9 @@ describe('BRouter', () => {
     ['{"features": []}', 200, 'bad-response'],
     ['<html>', 200, 'bad-response'],
   ])('turns "%s" into a clear failure', async (body, status, kind) => {
-    await expect(createBRouter({ fetch: reply(body, status) }).through(between)).rejects.toMatchObject({ kind });
+    await expect(createBRouter({ fetch: reply(body, status) }).through(between)).rejects.toMatchObject({
+      kind,
+    });
   });
 });
 
@@ -67,9 +73,20 @@ describe('openrouteservice', () => {
   });
 
   it('says which points have a road nearby', async () => {
-    const fetch = reply(JSON.stringify({ locations: [{ location: [-9.05, 53.27], snapped_distance: 12 }, null] }));
+    const fetch = reply(
+      JSON.stringify({ locations: [{ location: [-9.05, 53.27], snapped_distance: 12 }, null] }),
+    );
     const ors = createOrs({ apiKey: 'test-key', fetch });
-    expect(await ors.hasRoadNear!([[-9.05, 53.27], [-9.14, 53.21]], 1_000, 'hybrid')).toEqual([true, false]);
+    expect(
+      await ors.hasRoadNear!(
+        [
+          [-9.05, 53.27],
+          [-9.14, 53.21],
+        ],
+        1_000,
+        'hybrid',
+      ),
+    ).toEqual([true, false]);
     // One answer for two points can't be matched up, so it must not be guessed at.
     const short = createOrs({ apiKey: 'test-key', fetch: reply(JSON.stringify({ locations: [null] })) });
     await expect(short.hasRoadNear!([[0, 0], [1, 1]], 1_000, 'hybrid')).rejects.toThrow(/unexpected shape/); // prettier-ignore
@@ -79,7 +96,10 @@ describe('openrouteservice', () => {
     const fetch = reply(fixture('ors-bath.json'));
     await createOrs({ apiKey: 'test-key', fetch }).through(between);
     const [, init] = (fetch.mock.calls as unknown as [string, RequestInit][])[0]!;
-    const body = JSON.parse(String(init.body)) as { radiuses: number[]; options: { avoid_features: string[] } };
+    const body = JSON.parse(String(init.body)) as {
+      radiuses: number[];
+      options: { avoid_features: string[] };
+    };
     expect(body.radiuses).toEqual([10_000, 10_000]);
     expect(body.options.avoid_features).not.toContain('steps');
   });
@@ -94,7 +114,12 @@ describe('openrouteservice', () => {
 
   it('sends the round trip options and keeps the key in a header', async () => {
     const fetch = reply(fixture('ors-documented-shape.json'));
-    await createOrs({ apiKey: 'test-key', fetch }).roundTrip({ ...ride, start: START, lengthM: 40_000, seed: 7 });
+    await createOrs({ apiKey: 'test-key', fetch }).roundTrip({
+      ...ride,
+      start: START,
+      lengthM: 40_000,
+      seed: 7,
+    });
     const [url, init] = (fetch.mock.calls as unknown as [string, RequestInit][])[0]!;
     expect(url).toBe('https://api.heigit.org/openrouteservice/v2/directions/cycling-regular/geojson');
     expect(url).not.toContain('test-key');
@@ -118,14 +143,24 @@ describe('openrouteservice', () => {
 
 describe('generating loops', () => {
   const target = { ...ride, quiet: true, distanceM: 10_000 };
-  const engine = (through: RoutingProvider['through']): RoutingProvider => ({ id: 'fake', attribution: '', through, roundTrip: through as never });
+  const engine = (through: RoutingProvider['through']): RoutingProvider => ({
+    id: 'fake',
+    attribution: '',
+    through,
+    roundTrip: through as never,
+  });
   const good = async () => ({ route: toRoute(SQUARE), reported: { distanceM: 10_000, ascentM: 0 } });
 
   it('never makes more routing calls than allowed', async () => {
     const through = vi.fn(good);
     for (const maxCalls of [1, 2, 5, 6]) {
       through.mockClear();
-      const { calls } = await generateLoops(engine(through), { start: START, target, strategy: 'ring', maxCalls });
+      const { calls } = await generateLoops(engine(through), {
+        start: START,
+        target,
+        strategy: 'ring',
+        maxCalls,
+      });
       expect(through.mock.calls.length).toBeLessThanOrEqual(maxCalls);
       expect(calls).toBe(through.mock.calls.length);
     }
@@ -137,7 +172,11 @@ describe('generating loops', () => {
       if (n++ === 0) throw new RoutingError('no-route', 'sea');
       return good();
     });
-    const { candidates, failures } = await generateLoops(engine(through), { start: START, target, strategy: 'ring' });
+    const { candidates, failures } = await generateLoops(engine(through), {
+      start: START,
+      target,
+      strategy: 'ring',
+    });
     expect(failures).toHaveLength(1);
     expect(candidates).toHaveLength(5);
   });
@@ -160,14 +199,18 @@ describe('generating loops', () => {
     const through = async () => {
       throw new RoutingError('unavailable', 'timed out');
     };
-    await expect(generateLoops(engine(through), { start: START, target, strategy: 'ring' })).rejects.toMatchObject({ kind: 'unavailable' });
+    await expect(
+      generateLoops(engine(through), { start: START, target, strategy: 'ring' }),
+    ).rejects.toMatchObject({ kind: 'unavailable' });
   });
 
   it('stops asking once the engine says it is over the limit', async () => {
     const through = vi.fn(async () => {
       throw new RoutingError('rate-limited', 'slow down');
     });
-    await expect(generateLoops(engine(through), { start: START, target, strategy: 'ring', parallel: 1 })).rejects.toMatchObject({ kind: 'rate-limited' });
+    await expect(
+      generateLoops(engine(through), { start: START, target, strategy: 'ring', parallel: 1 }),
+    ).rejects.toMatchObject({ kind: 'rate-limited' });
     expect(through).toHaveBeenCalledTimes(1);
   });
 });
