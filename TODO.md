@@ -8,7 +8,7 @@ Never paste keys into a chat or commit them. They go in `.env.local`, which Git 
 - [x] **Upstash database**
 - [x] **Vercel account**
 - [ ] **Put it online.** Import the repository in Vercel. The steps are in the README under "Putting it online".
-- [ ] **Check the monthly spend limit** in the [Claude Console](https://platform.claude.com/settings/workspaces). $20 is suggested: the app's own $2 daily limit could otherwise reach about $60 a month.
+- [x] **Monthly spend limit**, set under [Spend limits](https://platform.claude.com/spending/spend-limits) in the Claude Console
 - [ ] **Choose the Claude model.** The README compares Opus and Haiku under "Evaluation". Opus is the default. To switch, set `CLAUDE_MODEL`.
 - [ ] **Decide on map data.** The free server is often too busy. A private copy of the world map would cost a few dollars a month.
 - [ ] **Try a GPX file.** Download one from the app and open it in Komoot, Garmin Connect or your bike computer.
