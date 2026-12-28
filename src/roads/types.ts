@@ -5,6 +5,8 @@ import type { Route } from '../routing/types';
 export interface RoadIndex {
   /** The same route, with vague road types replaced by real ones. */
   refine(route: Route): Route;
+  /** Spots along a road with this name or number, nearest first. Empty if there is none. */
+  named(name: string): LonLat[];
 }
 
 export interface RoadSource {

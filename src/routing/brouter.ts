@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { userAgent } from '../user-agent';
 import { RoutingError } from './types';
 import type {
   BikeType,
@@ -154,7 +155,7 @@ export function createBRouter(options: BRouterOptions = {}): RoutingProvider {
     let response: Response;
     try {
       response = await doFetch(url.toString(), {
-        headers: { 'User-Agent': options.userAgent ?? 'lanewise/0.1' },
+        headers: { 'User-Agent': options.userAgent ?? userAgent() },
         signal: AbortSignal.timeout(30_000),
       });
     } catch (error) {

@@ -8,6 +8,9 @@ import { createTownCentres } from '../geocoding/centre';
 import type { LonLat } from '../geo/geometry';
 import { createOrsGeocoder } from '../geocoding/ors';
 import type { PlaceMatch } from '../geocoding/types';
+import { createWikimediaGuide } from '../places/guide';
+import { createOsmPlaces } from '../places/osm';
+import type { About, Place, PlaceFinder, PlaceGuide } from '../places/types';
 import { createOverpassRoads } from '../roads/overpass';
 import type { RoadIndex, RoadSource } from '../roads/types';
 import { createOrs } from '../routing/ors';
@@ -37,6 +40,8 @@ function createParts(): HandlerParts {
     routing: env.ORS_API_KEY ? createOrs({ apiKey: env.ORS_API_KEY, baseUrl: env.ROUTING_URL }) : null,
     centres: createTownCentres({ baseUrl: env.ROADS_URL }),
     roads: rememberedRoads(createOverpassRoads({ baseUrl: env.ROADS_URL })),
+    places: rememberedPlaces(createOsmPlaces({ baseUrl: env.ROADS_URL })),
+    guide: rememberedGuide(createWikimediaGuide({ baseUrl: env.WIKIMEDIA_URL })),
     saved: {
       // Place names hardly ever change.
       places: rememberInMemory<PlaceMatch[]>({ max: 500, ttlMs: 7 * DAY_MS }),
@@ -63,5 +68,28 @@ function rememberedRoads(roads: RoadSource): RoadSource {
     attribution: roads.attribution,
     around: (centre, reachM) =>
       remember(`${centre.join(',')}|${Math.round(reachM)}`, () => roads.around(centre, reachM)),
+  };
+}
+
+/** Changing a ride asks about the same area again and again. */
+function rememberedPlaces(places: PlaceFinder): PlaceFinder {
+  const remember = rememberInMemory<Place[]>({ max: 20, ttlMs: DAY_MS });
+  return {
+    attribution: places.attribution,
+    around: (centre, reachM, wanted) => {
+      const kinds = wanted.map((w) => `${w.kind}:${w.name?.toLowerCase() ?? ''}`).sort();
+      return remember([centre.join(','), Math.round(reachM / 1_000), ...new Set(kinds)].join('|'), () =>
+        places.around(centre, reachM, wanted),
+      );
+    },
+  };
+}
+
+function rememberedGuide(guide: PlaceGuide): PlaceGuide {
+  const briefs = rememberInMemory<Awaited<ReturnType<PlaceGuide['brief']>>>({ max: 200, ttlMs: 7 * DAY_MS });
+  const articles = rememberInMemory<About | null>({ max: 500, ttlMs: 7 * DAY_MS });
+  return {
+    brief: (ids) => briefs([...ids].sort().join('|'), () => guide.brief(ids)),
+    article: (title) => articles(title, () => guide.article(title)),
   };
 }

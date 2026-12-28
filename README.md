@@ -6,9 +6,9 @@ Lanewise turns a plain-English request, such as _"2 hours, mostly flat, quiet ro
 
 _A real request. The loops came from openrouteservice and OpenStreetMap a few seconds after it was typed._
 
-> **Status: work in progress, 3 of 5 milestones done.** You can type a request, compare loops on the map and see how they were planned. The app isn't online yet, and **Claude hasn't been used for real yet**: the code is written and tested against fake answers, but until a key is added a simple keyword reader stands in for it. This page marks what is **built** and what is **planned**.
+> **Status: work in progress, 4 of 5 milestones built.** You can type a request, compare loops, change them by chatting, download a GPX file and save rides. The app isn't online yet, and **Claude hasn't been used for real yet**: the code is written and tested against fake answers, but until a key is added a simple keyword reader stands in for it.
 
-**Contents:** [What works today](#what-works-today) · [Using Lanewise](#using-lanewise) · [Architecture](#architecture) · [What happens to a request](#what-happens-to-a-request) · [How Claude is used](#how-claude-is-used) · [How a loop is made](#how-a-loop-is-made) · [How loops are judged](#how-loops-are-judged) · [Usage limits](#usage-limits) · [Place search](#place-search) · [When something fails](#when-something-fails) · [Privacy and security](#privacy-and-security) · [Run it yourself](#run-it-yourself) · [Testing](#testing) · [Key decisions](#key-decisions) · [Known limitations](#known-limitations) · [Credits](#credits)
+**Contents:** [What works today](#what-works-today) · [Using Lanewise](#using-lanewise) · [Architecture](#architecture) · [What happens to a request](#what-happens-to-a-request) · [How Claude is used](#how-claude-is-used) · [How a loop is made](#how-a-loop-is-made) · [How a ride is changed](#how-a-ride-is-changed) · [Stops and their descriptions](#stops-and-their-descriptions) · [How loops are judged](#how-loops-are-judged) · [Usage limits](#usage-limits) · [Place search](#place-search) · [When something fails](#when-something-fails) · [Privacy and security](#privacy-and-security) · [Run it yourself](#run-it-yourself) · [Testing](#testing) · [Key decisions](#key-decisions) · [Known limitations](#known-limitations) · [Credits](#credits)
 
 ## What works today
 
@@ -20,9 +20,11 @@ _A real request. The loops came from openrouteservice and OpenStreetMap a few se
 | Example rides that load at once and use no quota               | **Built**                                             |
 | Finding, repairing and scoring loops                           | **Built**, tested on real routes in several countries |
 | Usage limits and budget                                        | **Built**. The hosted store, Upstash, is untested     |
-| Claude reading requests and comparing loops                    | **Built, not yet tested with the real service**       |
-| A public address                                               | Next. Needs hosting accounts                          |
-| Café and viewpoint stops, chat changes, GPX, saved routes      | Planned, milestone 4                                  |
+| Stops, with sourced descriptions                               | **Built**                                             |
+| Changing a ride in your own words, with undo                   | **Built**                                             |
+| GPX download, and rides saved in the browser                   | **Built**. Not yet opened in a cycling app            |
+| Claude reading requests and changes, and comparing loops       | **Built, not yet tested with the real service**       |
+| A public address                                               | Needs hosting accounts                                |
 | Design pass, evaluation, public release                        | Planned, milestone 5                                  |
 
 ## Using Lanewise
@@ -39,7 +41,7 @@ _A real request. The loops came from openrouteservice and OpenStreetMap a few se
 
 If a request can't be fully met, the app says so first and calls the results the closest it found. If nothing is good enough, it shows no loop and explains what was wrong with the best try.
 
-<img src="docs/images/app-phone.png" alt="The app on a phone, with the map above a sheet that holds the comparison" width="300">
+<img src="docs/images/app-phone.png" alt="The app on a phone after adding a castle to a ride: the map above, and a sheet with the old and new figures below" width="300">
 
 On a phone the panel is a sheet with three heights. Drag its handle, or press it.
 
@@ -47,10 +49,34 @@ On a phone the panel is a sheet with three heights. Drag its handle, or press it
 
 **Keyboard and screen readers.** Everything works without a mouse. The loops are ordinary radio buttons, and the arrow keys move along the climb profile. The table and profile carry the same information as the map.
 
-### Planned
+### Changing a ride
 
-- **Change a ride by chatting:** "make it shorter", "avoid that main road", "add a castle". Each change will be shown and can be undone.
-- **Take it with you.** Download a GPX file, which bike computers and apps such as Komoot can open, or save the route in your browser.
+Type what you'd like to change in the box under the results, or press one of the suggestions.
+
+| Say                                | What happens                                                                                   |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------- |
+| "make it shorter", "a lot longer"  | The loop you picked is pulled in or pushed out, keeping its shape where the roads allow        |
+| "add a castle", "past a café"      | A real place is found near your loop, and the loop is bent to pass it                          |
+| "avoid the A366", "that main road" | That road is blocked. If it isn't clear which one you mean, you choose from the ones you're on |
+| "flatter", "quieter", "head north" | New loops are looked for, and any that aren't flatter or quieter than yours are turned down    |
+| "loop B, but start from Bradford"  | You can name another loop, or change the start                                                 |
+
+You can also click a road on the map and press **Avoid this road**.
+
+![A ride from Bath after pressing Shorter: the new loop on the map, the old one dashed, and both sets of figures side by side](docs/images/app-change.png)
+
+**What changed** then shows the old and new figures side by side, the stops gained or lost, and the old loop as a dashed line on the map. **Undo** goes back one change at a time, up to 20.
+
+If a change can't be made, your ride stays as it was and the app says why.
+
+### Stops
+
+Stops appear as pins, and in a list with the distance at which you reach them. Those you asked for are marked. Castles, historic sites and viewpoints that a loop happens to pass are listed too. Descriptions come from Wikipedia or Wikidata, with a link. Opening hours are shown as OpenStreetMap has them, with a reminder to check, because the app can't know whether somewhere is open.
+
+### Taking it with you
+
+- **Download GPX** gives you a standard route file for the loop you picked. Bike computers and apps such as Komoot can open these files. It includes heights and your stops.
+- **Save** keeps the loop in this browser. **Saved** lists your rides, and you can rename, reopen, change or delete them there. Nothing is sent to a server, so they don't follow you to another device, and clearing the browser's data removes them.
 
 ### The review page
 
@@ -64,15 +90,16 @@ On a phone the panel is a sheet with three heights. Drag its handle, or press it
 
 ### Overview
 
-Solid boxes are built. Dashed boxes are planned.
-
 ```mermaid
 flowchart TB
   UI["App screen<br/>src/ui"]
   API["Server route<br/>src/app/api/plan"]
   RUN["Planning steps<br/>src/plan/run.ts"]
   AI["Claude, and the check on its text<br/>src/assistant"]
-  STOPS["Stops<br/>cafés, viewpoints, castles"]:::planned
+  CHANGE["Changes to a ride<br/>src/plan/change.ts"]
+  STOPS["Stops and their texts<br/>src/places"]
+  SAVED[("Saved rides<br/>in the browser")]
+  GPX["GPX file<br/>src/gpx.ts"]
 
   LIMITS["Usage limits<br/>src/limits"]
   GEO["Place search<br/>src/geocoding"]
@@ -84,17 +111,21 @@ flowchart TB
   CLAUDE(["Claude API"])
   ORS(["openrouteservice"])
   OVERPASS(["Overpass<br/>OpenStreetMap"])
-  EXAMPLES[("Saved examples<br/>public/examples")]
+  WIKI(["Wikidata and Wikipedia"])
+  EXAMPLES[("Example rides<br/>public/examples")]
 
   UI -->|request| API
   API -->|one event per line| UI
   UI --> EXAMPLES
+  UI --> SAVED
+  UI --> GPX
   API --> LIMITS
   API --> RUN
   RUN --> AI
   RUN --> GEO
   RUN --> LOOPS
-  RUN -.-> STOPS
+  RUN --> CHANGE
+  RUN --> STOPS
   AI --> CLAUDE
   LOOPS --> ROUTING
   LOOPS --> ROADS
@@ -102,9 +133,9 @@ flowchart TB
   GEO --> ORS
   GEO --> OVERPASS
   ROADS --> OVERPASS
+  STOPS --> OVERPASS
+  STOPS --> WIKI
   LIMITS --> REDIS
-
-  classDef planned stroke-dasharray: 5 5
 ```
 
 ### Outside services sit behind small interfaces
@@ -113,13 +144,15 @@ The rest of the code only knows the interface, so a service can be swapped, and 
 
 | Interface         | Job                                              | Implementations                                |
 | ----------------- | ------------------------------------------------ | ---------------------------------------------- |
-| `Assistant`       | Turn words into a ride plan, and compare loops   | Claude, or a keyword reader for development    |
+| `Assistant`       | Read requests and changes, and compare loops     | Claude, or a keyword reader for development    |
 | `RoutingProvider` | Route through points, and check for roads nearby | openrouteservice, BRouter                      |
 | `RoadSource`      | Look up the real type of the bigger roads nearby | Overpass                                       |
 | `Geocoder`        | Find real places by name                         | openrouteservice                               |
 | `TownCentres`     | Find where a town's centre is                    | Overpass                                       |
 | `LimitStore`      | Check and count usage in a single step           | Redis for the live app, memory for development |
-| `PlaceFinder`     | Find stops along a route                         | Planned                                        |
+| `PlaceFinder`     | Find cafés, castles, viewpoints and so on        | Overpass                                       |
+| `PlaceGuide`      | Short texts about places, with their source      | Wikidata and Wikipedia                         |
+| `SavedRides`      | List, save, rename and delete rides              | The browser's own storage                      |
 
 Two of these are combined by wrapping. `withRoadTypes` adds road types to any routing engine, and `withLimits` counts every call before it is made. The loop generator can't tell the difference.
 
@@ -130,8 +163,8 @@ A route has the same shape whichever engine made it: a list of points with heigh
 | Folder              | What is in it                                                                                 |
 | ------------------- | --------------------------------------------------------------------------------------------- |
 | `src/app`           | The page and the server route                                                                 |
-| `src/ui`            | The screen: request box, map, comparison, climb profile, planning panel                       |
-| `src/plan`          | The ride plan format, the planning steps, and every message for when something goes wrong     |
+| `src/ui`            | The screen: request box, map, comparison, changes, climb profile, planning panel              |
+| `src/plan`          | The ride plan and change formats, the planning steps, and every message for when things fail  |
 | `src/assistant`     | Claude: prompts, prices, calls, the check on its text, and the plain template used without it |
 | `src/loops`         | Making, trimming, measuring, scoring and choosing loops                                       |
 | `src/routing`       | The routing interface, its two engines, and the wrapper for limits                            |
@@ -140,7 +173,8 @@ A route has the same shape whichever engine made it: a list of points with heigh
 | `src/limits`        | Limits, their settings, and the two stores                                                    |
 | `src/cache`         | Saved answers, so the same question isn't sent twice                                          |
 | `src/server`        | Settings, request handling, visitor codes and the log. Never sent to browsers                 |
-| `src/places`        | The interface for stops. Nothing behind it yet                                                |
+| `src/places`        | Finding real places and their descriptions                                                    |
+| `src/saved`         | Rides kept in the browser                                                                     |
 | `src/geo`           | Distances, headings and projections                                                           |
 | `scripts`, `review` | The example builder, the loop script and the review page                                      |
 | `tests`, `e2e`      | Unit and server tests, and browser tests with their fake services                             |
@@ -184,9 +218,11 @@ The code is in [`src/plan/run.ts`](src/plan/run.ts). The loops are sent before t
 
 > The code below is tested against fake answers in the API's documented format. It hasn't been run against the real service yet, and its quality and cost haven't been measured. That is part of milestone 5.
 
-Claude is called at most twice for each request, plus one retry shared between the two calls.
+Claude is called at most twice for each request, plus one retry shared between the two calls. Suggestions, such as **Shorter**, are ready-made changes, so they skip the first call.
 
 **Reading.** Claude gets the visitor's words and fills in a fixed form: place, distance or time, bike, hills, quiet roads, stops, things to avoid, and what it had to assume. The API is told to answer only in that format, and the answer is checked again with Zod. The words are sent as data, separate from the instructions.
+
+**Reading a change.** Claude gets the new message, the current plan and a short summary of the loops, never the earlier conversation, so the tenth change costs no more than the first. Its form has choices such as "shorter, by some", never an amount in metres. It can also answer that this is a new ride, that nothing here asks for a change, or that it is unclear which road is meant.
 
 **Explaining.** Claude gets a short list of facts, already written out as text, such as "42.9 km" and "13% at 23.6 km". It is told to use nothing else. Code also decides who is quietest, shortest and so on, and only when the gap is big enough to notice.
 
@@ -243,6 +279,28 @@ sequenceDiagram
 7. **Judge and choose,** as described below.
 
 This uses at most six routing calls, plus the lookup in step 1.
+
+## How a ride is changed
+
+The code is in [`src/plan/change.ts`](src/plan/change.ts) and [`src/loops/design.ts`](src/loops/design.ts). The server keeps nothing between requests: the browser sends back the plan and a compact outline of the loops, and all of it is checked like any other input.
+
+1. **Work the change into the plan.** Code does all the arithmetic. "Shorter" means 25% shorter than the loop you're looking at, "a little shorter" 12% and "a lot" 45%.
+2. **Start from your loop.** Points along it are kept, so whatever you didn't ask to change mostly stays. A shorter loop follows yours out and home again, with a cut across in between. A longer one has its far side pushed further away. For a stop, the loop goes out of its way to pass the place. Points on a road to avoid are dropped.
+3. **Try new loops beside it,** in case yours can't be changed that way. The limit of six routing calls still applies.
+4. **Check that the change happened.** A loop counts as a near miss if it isn't shorter after "shorter", isn't flatter after "flatter", or still uses the avoided road for more than 250 m. Passing right by the start or a chosen stop is allowed.
+5. **Keep your own loop first** if it passes, and say so if it doesn't.
+
+**Avoiding a road.** The name is matched to the roads of your loop. Small blocks, 12 m in radius, go where your loop used it and along the rest of the road where OpenStreetMap knows it. They leave gaps, so the road can still be crossed. The brief for this app allows one large avoided area; many small ones work with the same service and leave the lanes around the road open.
+
+**When it can't be done,** such as a castle with none in reach, nothing is changed. Half a change would be worse than none.
+
+## Stops and their descriptions
+
+1. **Find real places.** One Overpass lookup covers the area a loop of this length can reach. It asks for the kinds of stop wanted, plus castles, historic sites and viewpoints.
+2. **Build the loop through them.** The routing engine's own loops can't pass a chosen place, so the circle is drawn through the start and the stop. "Halfway" and "near the end" decide where on the circle it goes. If no loop of that length can reach a stop, it is left out and the app says so.
+3. **Describe them.** Wikidata gives one line for every place in a single call, and says which Wikipedia article belongs to it. Up to four articles are then read, stops you asked for first. This runs after the loops are shown, so it never delays the map.
+
+The texts are shown as they came, shortened, with a link to the source. Claude also gets them, marked as data, so it can say what a stop is. Anyone can edit Wikipedia, so its answer is checked in code like all the rest: a figure, name or claim that isn't in the facts is turned down.
 
 ## How loops are judged
 
@@ -323,6 +381,9 @@ The search service reports full confidence even in poor matches. Asked for "the 
 | The usage store is down                     | Paid calls are refused                                                                             |
 | Claude can't be reached                     | The visitor is told, and the examples still work                                                   |
 | Claude's comparison fails its check         | A plain template is used instead                                                                   |
+| Places can't be looked up                   | A new ride goes ahead and says the stops are missing. A change is not made, and the ride is kept   |
+| Wikipedia or Wikidata is down               | Stops are shown without a description                                                              |
+| The browser's storage is full or blocked    | The app says the ride couldn't be saved, and the GPX download still works                          |
 | The connection drops after the loops arrive | The loops stay, and the browser fills in the plain comparison                                      |
 | The map can't load                          | The comparison and climb profile still work                                                        |
 | A service answers in an unexpected shape    | It is rejected. Every answer is checked before use                                                 |
@@ -332,7 +393,8 @@ The search service reports full confidence even in poor matches. Asked for "the 
 - Keys are only used on the server. They are never committed or sent to a browser.
 - Visitors are told apart by a code made from their address, a secret and the date. Without the secret it can't be traced back to an address, and it changes daily. Addresses aren't stored.
 - Error messages name a faulty setting but never print its value.
-- Text from visitors and OpenStreetMap is treated as data, never as instructions to Claude.
+- Text from visitors, OpenStreetMap, Wikipedia and Wikidata is treated as data, never as instructions to Claude.
+- Saved rides stay in the visitor's browser.
 - Each request writes one log line with its result, time, tokens and cost. The log has no field for the visitor's words, location or address, and a test checks that none of them appear.
 - The server route only answers the app's own page, so another website can't spend its budget.
 - The app only ever uses the Claude key it is given. It ignores any personal sign-in on the computer it runs on.
@@ -369,15 +431,16 @@ Open http://localhost:3000. Without a Claude key, requests are read by a simple 
 | `npm run typecheck`, `npm run lint`, `npm run format:check` | One check at a time                                                                                                                |
 | `npm run format`                                            | Fixes formatting                                                                                                                   |
 
-| Setting                                              | Needed for                                                                       |
-| ---------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `ORS_API_KEY`                                        | openrouteservice routes and place search                                         |
-| `ANTHROPIC_API_KEY`                                  | Reading requests and writing comparisons. Without it, production refuses to plan |
-| `CLAUDE_MODEL`                                       | Another Claude model. Optional                                                   |
-| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Counting usage in the live app. Development counts in memory without them        |
-| `VISITOR_HASH_SECRET`                                | Telling visitors apart in the live app. Any random text of 32 characters or more |
-| `LIMIT_…`                                            | Changing a usage limit. Optional                                                 |
-| `ROUTING_URL`, `GEOCODING_URL`, `ROADS_URL`          | Using your own servers for these services. Optional                              |
+| Setting                                                      | Needed for                                                                       |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| `ORS_API_KEY`                                                | openrouteservice routes and place search                                         |
+| `ANTHROPIC_API_KEY`                                          | Reading requests and writing comparisons. Without it, production refuses to plan |
+| `CLAUDE_MODEL`                                               | Another Claude model. Optional                                                   |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`         | Counting usage in the live app. Development counts in memory without them        |
+| `VISITOR_HASH_SECRET`                                        | Telling visitors apart in the live app. Any random text of 32 characters or more |
+| `LIMIT_…`                                                    | Changing a usage limit. Optional                                                 |
+| `ROUTING_URL`, `GEOCODING_URL`, `ROADS_URL`, `WIKIMEDIA_URL` | Using your own servers for these services. Optional                              |
+| `CONTACT`                                                    | A public address that Wikipedia and OpenStreetMap can use to reach you. Optional |
 
 ## Testing
 
@@ -387,10 +450,12 @@ Open http://localhost:3000. Without a Claude key, requests are read by a simple 
 - **Engines and place search:** real recorded answers, plus errors, quota refusals and malformed replies.
 - **Claude:** refusals, cut-off and malformed answers, timeouts and overload, with the exact cost charged in each case.
 - **The check on Claude's text:** made-up figures, wrong units, true figures given to the wrong loop, invented roads and claims the data can't support.
+- **Changes:** the arithmetic, reshaping a loop, bending it to a stop, keeping off a road, and leaving the ride alone when a change can't be made.
+- **GPX and saved rides:** the order and escaping of the file's parts, and storage that is full, blocked or damaged.
 - **The server route:** the whole path from words to loops, every way it can fail, and what the log may contain.
 - **Limits:** 200 simultaneous requests for 10 places, and 100 simultaneous Claude calls against one budget.
 
-`npm run test:browser` drives the real app in Chrome at desktop and phone sizes, against fake services on the same computer. It covers a first visit, a request through to loops, the place question, miles and speed, a reached limit, the phone sheet, and an automatic WCAG AA scan of the main states. That scan can't find every accessibility problem.
+`npm run test:browser` drives the real app in Chrome at desktop and phone sizes, against fake services on the same computer. It covers a first visit, a request through to loops, changing them with words and buttons, undo, the GPX download, avoiding a road, saved rides, the place question, miles and speed, a reached limit, the phone sheet, and an automatic WCAG AA scan of the main states. That scan can't find every accessibility problem.
 
 GitHub Actions runs every check, both sets of tests and a production build on each push, without any keys. There the limit tests also run against a real Redis server.
 
@@ -412,7 +477,7 @@ BRouter does better in Boulder and Galway because it can be steered away from tr
 
 ### Our own loops instead of the engine's
 
-openrouteservice has a loop generator. Ours did better in four of the five places, and it can be repaired and steered through chosen points, which stops will need.
+openrouteservice has a loop generator. Ours did better in four of the five places, and it can be repaired and steered through chosen points, which stops and changes need.
 
 ### Other choices
 
@@ -420,13 +485,18 @@ openrouteservice has a loop generator. Ours did better in four of the five place
 - **A checked template behind Claude.** The app never depends on generated text being right, or being there at all.
 - **Metric text, converted in the browser.** Comparisons are written once in km and metres. Switching to miles changes the figures in place, without paying for another answer.
 - **Reject first, then score.** A single score would let a beautiful loop with 10 km of main road beat a plain, safe one.
-- **No accounts or database in the first version.** Saved routes will live in the browser, behind one small interface, so a database can replace it later.
+- **No accounts or database in the first version.** Saved rides live in the browser, behind one small interface, so a database can replace it later.
+- **Change the rider's own loop.** Starting again after "shorter" would be simpler, but it would throw away the loop they liked.
+- **Suggestions that skip Claude.** The common changes are one press away, answer faster and cost nothing to read.
 - **TypeScript 6, not 7.** The linter doesn't support version 7 yet.
 
 ## Known limitations
 
 - **Claude is untested with the real service,** so nothing is known yet about its quality, speed or cost here.
-- **Stops and named roads to avoid are understood but not acted on yet.** The app says so when you ask for them.
+- **No GPX file has been opened in a cycling app yet.** The files are checked for structure, not yet against the official GPX 1.1 definition.
+- **Not every loop can be reshaped.** When yours can't, you get new loops and the app says so.
+- **An avoided road can still appear for a short way** next to the start or beside a stop that stands on it.
+- **Descriptions are in English only,** and many cafés and viewpoints have none.
 - **The example rides use hand-written plans** and the plain template, and are labelled that way.
 - **Saved answers live in the memory of one copy of the app.** A shared store for them comes with the first deployment.
 - **"Quiet" is an estimate** from the type of road.
@@ -440,6 +510,7 @@ openrouteservice has a loop generator. Ours did better in four of the five place
 
 - Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the Open Database License
 - Routes and place search © [openrouteservice](https://openrouteservice.org/) by HeiGIT. Recorded answers in `tests/fixtures` are under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+- Place descriptions from [Wikipedia](https://en.wikipedia.org/), under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), and [Wikidata](https://www.wikidata.org/), free of rights. Each one shown links to its source
 - [BRouter](https://brouter.de/) for comparison
 - Map tiles by [OpenFreeMap](https://openfreemap.org/), © [OpenMapTiles](https://openmaptiles.org/)
 - Place names also from [OpenAddresses](https://openaddresses.io/), [GeoNames](https://www.geonames.org/) and [Who's On First](https://whosonfirst.org/)

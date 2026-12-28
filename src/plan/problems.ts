@@ -4,6 +4,13 @@ import type { Problem } from './result';
 
 /** Every way planning can end without loops, in words that say what to do next. */
 
+/** Ends planning with a message for the visitor. */
+export class Stop extends Error {
+  constructor(readonly problem: Problem) {
+    super(problem.kind);
+  }
+}
+
 const EXAMPLES_WORK = 'The examples still work.';
 
 export const PROBLEMS = {
@@ -22,6 +29,16 @@ export const PROBLEMS = {
     title: 'That doesn’t sound like a bike ride',
     detail: 'Lanewise only plans cycling loops. Try something like: 30 km from Utrecht on quiet roads.',
   },
+  notAChange: {
+    kind: 'not-a-change',
+    title: 'That didn’t say what to change',
+    detail: 'Try something like: make it shorter, avoid the A36, or add a castle.',
+  },
+  noNamedRoads: {
+    kind: 'not-a-change',
+    title: 'This loop uses no named roads',
+    detail: 'Click the part of the loop you want to avoid instead.',
+  },
   needPlace: {
     kind: 'need-place',
     title: 'Where do you want to start?',
@@ -37,12 +54,30 @@ export const PROBLEMS = {
     title: 'Routes aren’t available just now',
     detail: `The routing service isn’t answering. Try again in a few minutes. ${EXAMPLES_WORK}`,
   },
+  placesDown: {
+    kind: 'places-down',
+    title: 'Stops can’t be looked up just now',
+    detail: 'The map service that lists places is busy. Your ride is as it was. Try again in a minute.',
+  },
 } as const satisfies Record<string, Problem>;
+
+/** Adding a stop was all they asked, so without one there is no reason to touch their ride. */
+export const stopNotFound = (why: string[]): Problem => ({
+  kind: 'stop-not-found',
+  title: 'That stop couldn’t be added',
+  detail: `${why.join(' ')} Your ride is as it was.`,
+});
 
 export const tooLong = (max: number): Problem => ({
   kind: 'too-long',
   title: 'That request is too long',
   detail: `Keep it under ${max} characters.`,
+});
+
+export const cantChange = (unmet: string[]): Problem => ({
+  kind: 'not-a-change',
+  title: 'Lanewise can’t change that',
+  detail: `It has no way to plan for ${unmet.map((u) => `“${u}”`).join(' or ')}. It can change the length, hills, roads, bike, direction and stops.`,
 });
 
 export const placeNotFound = (name: string): Problem => ({

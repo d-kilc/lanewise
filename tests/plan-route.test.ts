@@ -9,7 +9,12 @@ import type { PlanRequest } from '../src/plan/run';
 import { RoutingError } from '../src/routing/types';
 import { handlePlan } from '../src/server/plan-handler';
 import type { HandlerParts } from '../src/server/plan-handler';
-import { BATH, fakeGeocoder, fakeParts, fakeRouting } from './fakes';
+import { NO_CHANGE, rideFrom } from '../src/plan/from';
+import type { RideChange } from '../src/plan/change';
+import type { PlannedRide } from '../src/plan/result';
+import type { Place } from '../src/places/types';
+import { destination } from '../src/geo/geometry';
+import { BATH, fakeGeocoder, fakeGuide, fakeParts, fakePlaces, fakeRouting } from './fakes';
 
 const SECRET = 'a-test-secret-that-is-long-enough-to-use';
 
@@ -29,7 +34,7 @@ function setUp(change: Partial<HandlerParts> = {}, limits: Record<string, string
         body:
           typeof body === 'string'
             ? body
-            : JSON.stringify({ message: '40 km from Bath', mapCentre: null, speedKmh: null, carryOn: null, ...body }), // prettier-ignore
+            : JSON.stringify({ message: '40 km from Bath', mapCentre: null, speedKmh: null, carryOn: null, refine: null, ...body }), // prettier-ignore
       }),
       parts,
     );
@@ -88,7 +93,7 @@ describe('planning a ride', () => {
   it('asks which place was meant, then carries on without reading the request again', async () => {
     const other = { name: 'Bath', label: 'Bath, Maine, United States', at: [-69.82, 43.91] as const };
     const interpret = vi.fn(fakeParts().assistant!.interpret);
-    const assistant: Assistant = { id: 'stand-in', interpret, explain: () => Promise.resolve(null) };
+    const assistant: Assistant = { ...fakeParts().assistant!, interpret };
     const { plan } = setUp({ geocoder: fakeGeocoder([BATH, other]), assistant });
     const first = await plan({});
     const question = find(first.events, 'choose-place')!;
@@ -154,7 +159,7 @@ describe('planning a ride', () => {
     ['an unknown place', { geocoder: fakeGeocoder([]) }, {}, 'place-not-found'],
     ['a long message', {}, { message: 'bike '.repeat(120) }, 'too-long'],
     ['no assistant', { assistant: null }, {}, 'assistant-down'],
-    ['an assistant that fails', { assistant: { id: 'claude', interpret: () => Promise.reject(new AssistantError('unavailable')), explain: () => Promise.resolve(null) } }, {}, 'assistant-down'], // prettier-ignore
+    ['an assistant that fails', { assistant: { ...fakeParts().assistant!, interpret: () => Promise.reject(new AssistantError('unavailable')) } }, {}, 'assistant-down'], // prettier-ignore
     ['a routing service that is down', { routing: { ...fakeRouting().provider, through: () => Promise.reject(new RoutingError('unavailable', 'down')) } }, {}, 'routing-down'], // prettier-ignore
   ])('explains %s', async (_, change, body, kind) => {
     const { events } = await setUp(change).plan(body);
@@ -218,16 +223,20 @@ describe('what the route accepts', () => {
     ['not JSON', 'nonsense'],
     [
       'an unknown field',
-      JSON.stringify({ message: 'x', mapCentre: null, speedKmh: null, carryOn: null, admin: true }),
+      JSON.stringify({
+        message: 'x',
+        mapCentre: null,
+        speedKmh: null,
+        carryOn: null,
+        refine: null,
+        admin: true,
+      }),
     ],
     [
       'a place off the map',
-      JSON.stringify({ message: 'x', mapCentre: [500, 0], speedKmh: null, carryOn: null }),
+      JSON.stringify({ message: 'x', mapCentre: [500, 0], speedKmh: null, carryOn: null, refine: null }),
     ],
-    [
-      'a huge body',
-      JSON.stringify({ message: 'x'.repeat(30_000), mapCentre: null, speedKmh: null, carryOn: null }),
-    ],
+    ['a huge body', JSON.stringify({ message: 'x', padding: 'x'.repeat(70_000) })],
     ['an empty message', { message: '  ' }],
   ])('refuses %s', async (_, body) => {
     expect((await setUp().plan(body)).status).toBe(400);
@@ -259,5 +268,111 @@ describe('the log', () => {
     await response.body!.cancel();
     await vi.waitFor(() => expect(info).toHaveBeenCalled());
     expect(JSON.parse(String(info.mock.calls[0]![0]))).toMatchObject({ outcome: 'left' });
+  });
+});
+
+describe('changing a ride', () => {
+  const castle = (km: number, bearing: number): Place => ({
+    id: `way/${bearing}`,
+    name: `Castle ${bearing}`,
+    kind: 'castle',
+    at: destination(BATH.at, bearing, km * 1_000),
+    openingHours: null,
+    wikidata: `Q${bearing}`,
+  });
+  const from = async (parts: Partial<HandlerParts> = {}) => {
+    const { plan } = setUp(parts);
+    const { ride } = find((await plan({ message: '40 km from Bath' })).events, 'ride')!;
+    const refine = async (message: string, change: Partial<RideChange> | null = null, base: PlannedRide = ride) => // prettier-ignore
+      (await plan({ message, refine: { from: rideFrom(base, 'A'), change: change && { ...NO_CHANGE, ...change } } })).events; // prettier-ignore
+    return { ride, refine };
+  };
+
+  it('changes the rider’s own loop, from words or from a button', async () => {
+    const { ride, refine } = await from();
+    const before = ride.loops[0]!;
+    for (const events of [
+      await refine('make it shorter'),
+      await refine('Make it shorter', { length: { kind: 'shorter', by: 'some' } }),
+    ]) {
+      // prettier-ignore
+      const { ride: next } = find(events, 'ride')!;
+      expect(next.change).toMatchObject({ asked: ['shorter'], from: 'A', before: { distanceM: before.distanceM } }); // prettier-ignore
+      expect(next.loops[0]!.own).toBe(true);
+      expect(next.loops[0]!.distanceM / before.distanceM).toBeLessThan(0.9);
+      // It still starts in the same place, without searching for it again.
+      expect(next.place).toEqual(ride.place);
+      expect(events.some((e) => e.type === 'step' && e.step === 'locate')).toBe(false);
+    }
+  });
+
+  it('needs no reader for a button', async () => {
+    const { ride } = await from();
+    const { plan } = setUp({ assistant: null });
+    const refine = { from: rideFrom(ride, 'A'), change: { ...NO_CHANGE, hills: 'any' } as const };
+    expect(find((await plan({ message: 'Any hills', refine })).events, 'ride')).toBeDefined();
+    expect(find((await plan({ message: 'any hills', refine: { ...refine, change: null } })).events, 'problem')!.problem.kind).toBe('assistant-down'); // prettier-ignore
+  });
+
+  it('adds a real place, with its sourced text', async () => {
+    const spot = castle(9, 20);
+    const { refine } = await from({ places: fakePlaces([spot]), guide: fakeGuide({ Q20: 'Built in 1100.' }) }); // prettier-ignore
+    const events = await refine('add a castle');
+    const { ride } = find(events, 'ride')!;
+    expect(ride.loops[0]!.stops).toMatchObject([{ id: spot.id, asked: true }]);
+    expect(ride.loops[0]!.stops[0]!.offM).toBeLessThan(100);
+    expect(find(events, 'about')!.about[spot.id]).toMatchObject({ text: 'Built in 1100.', source: 'Wikipedia' }); // prettier-ignore
+    // The loops come first, then the texts, then the comparison.
+    expect(events.map((e) => e.type).filter((t) => t !== 'step')).toEqual(['read', 'ride', 'about', 'explained']); // prettier-ignore
+  });
+
+  it('leaves the ride alone when a stop can’t be added', async () => {
+    const none = await from();
+    const missing = find(await none.refine('add a castle'), 'problem')!.problem;
+    expect(missing).toMatchObject({ kind: 'stop-not-found', detail: 'No castle was found within reach of this ride. Your ride is as it was.' }); // prettier-ignore
+    const places = { attribution: '', around: () => Promise.reject(new Error('busy')) };
+    const down = await from({ places });
+    expect(find(await down.refine('add a castle'), 'problem')!.problem.kind).toBe('places-down');
+    // A bigger change still goes ahead, and says what is missing.
+    const both = find(await none.refine('shorter, and add a castle'), 'ride')!.ride;
+    expect(both.notDone.join()).toContain('No castle');
+  });
+
+  it('asks which road is meant, then keeps off the one chosen', async () => {
+    const { provider } = fakeRouting((route) => ({
+      ...route,
+      edges: route.edges.map((e, i, all) => {
+        const share = i / all.length;
+        const name = share > 0.3 && share < 0.4 ? 'High Street' : share > 0.6 && share < 0.7 ? 'Mill Road' : null; // prettier-ignore
+        return name ? { ...e, name, road: 'secondary' as const } : e;
+      }),
+    }));
+    const { ride, refine } = await from({ routing: provider });
+    const events = await refine('avoid that main road');
+    const question = find(events, 'choose-road')!;
+    expect(question.options.map((o) => o.name).sort()).toEqual(['High Street', 'Mill Road']);
+    expect(find(events, 'ride')).toBeUndefined();
+
+    const next = find(await refine('avoid that main road', { ...question.change, avoid: ['Mill Road'] }), 'ride')!.ride; // prettier-ignore
+    expect(next.avoiding).toMatchObject([{ name: 'Mill Road' }]);
+    expect(next.avoiding[0]!.spots.length).toBeGreaterThan(0);
+    // This fake uses Mill Road on every loop, so the app has to admit it didn't work.
+    expect(next.metRequest).toBe(false);
+    expect(next.loops[0]?.misses.join() ?? '').toMatch(/still uses Mill Road|^$/);
+    expect(ride.avoiding).toEqual([]);
+  });
+
+  it('understands that some messages change nothing', async () => {
+    const { refine } = await from();
+    expect(find(await refine('who won the cup'), 'problem')!.problem.kind).toBe('not-a-change');
+    const cant = find(await refine('fewer sheep', { unmet: ['fewer sheep'] }), 'problem')!.problem;
+    expect(cant.detail).toContain('“fewer sheep”');
+  });
+
+  it('turns down a tampered ride', async () => {
+    const { ride } = await from();
+    const { plan } = setUp();
+    const tampered = { ...rideFrom(ride, 'A'), place: { ...ride.place, at: [999, 0] as const } };
+    expect((await plan({ message: 'shorter', refine: { from: tampered, change: null } })).status).toBe(400);
   });
 });

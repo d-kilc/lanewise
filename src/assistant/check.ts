@@ -129,7 +129,7 @@ const STARTERS = new Set(
     'nothing of on one only opt or otherwise out overall pick quiet quieter quietest roads roughly set sets short ' +
     'shorter shortest since so some still take that the their there these they this those though three to two ' +
     'under unlike up use while with worth you your about almost another any climbing climb climbs busy busier ' +
-    'busiest is steepest steeper distance time riding ride probably what when where which without'
+    'busiest is steepest steeper passes passing past stop stops now before after new distance time riding ride probably what when where which without'
   ).split(' '),
 );
 
@@ -175,11 +175,18 @@ function checkTitles(text: string, facts: RideFacts, loop: LoopFacts | null): st
 /** Things a rider would love to know and the data doesn't say. */
 // Not `\b`, which doesn't see accented letters as part of a word and would miss "café".
 const UNKNOWABLE =
-  /(?<!\p{L})(scenic|scenery|picturesque|beautiful|pretty|stunning|charming|views?|river(?:side)?|canal|coast(?:al)?|seaside|lakes?|forests?|woods|woodland|villages?|caf[eé]s?|coffee|pubs?|castles?|church|abbey|safe|safer|safest|traffic-free|car-free|open|closed|smooth|potholes?|popular|famous)(?!\p{L})/giu;
+  /(?<!\p{L})(scenic|scenery|picturesque|beautiful|pretty|stunning|charming|views?|river(?:side)?|canal|coast(?:al)?|seaside|lakes?|forests?|woods|woodland|villages?|caf[eé]s?|coffee|pubs?|castles?|church|abbey|safe|safer|safest|traffic-free|car-free|smooth|potholes?|popular|famous)(?!\p{L})/giu;
+
+/** Opening hours in the data can be years old, so no text may ever say this, whatever the data says. */
+const NEVER =
+  /(?<!\p{L})(open(?:s|ed|ing)?|closed|closes|closing|close(?=\s+(?:at|on|early|before|after)(?!\p{L})))(?!\p{L})/giu;
 
 function checkUnknowable(text: string, scope: string[]): string[] {
   const known = scope.join(' ').toLowerCase();
-  return [...text.matchAll(UNKNOWABLE)]
-    .filter(([word]) => !known.includes(word.toLowerCase()))
-    .map(([word]) => `nothing in the data says “${word}”`);
+  return [
+    ...[...text.matchAll(UNKNOWABLE)]
+      .filter(([word]) => !known.includes(word.toLowerCase()))
+      .map(([word]) => `nothing in the data says “${word}”`),
+    ...[...text.matchAll(NEVER)].map(([word]) => `“${word}” could be a claim about opening times`),
+  ];
 }

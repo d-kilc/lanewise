@@ -1,6 +1,7 @@
+import { readFile } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import type { Page, TestInfo } from '@playwright/test';
 
 /** Each test is a different visitor, so they don't use up each other's limits. */
 let visitors = 0;
@@ -22,6 +23,9 @@ const ask = async (page: Page, request: string) => {
   await page.getByLabel('Describe your ride').fill(request);
   await page.getByRole('button', { name: 'Plan my ride' }).click();
 };
+/** A distance no other test uses. The server remembers answers, and those come too fast to see progress. */
+const own = (km: number, info: TestInfo) =>
+  (km + (info.project.name === 'phone' ? 0.5 : 0) + info.repeatEachIndex / 10).toFixed(1);
 /** The step in progress, in the server's words. */
 const working = (page: Page) =>
   page.getByText(/^(Looking at the roads nearby|Comparing loops: \d of up to 6 tried)…/);
@@ -41,11 +45,13 @@ test('a first visit shows an example without planning anything', async ({ page }
   expect(planned).toBe(0);
 });
 
-test('goes from a request to loops, their details and how they were planned', async ({ page }) => {
+test('goes from a request to loops, their details and how they were planned', async ({ page }, info) => {
   await page.goto('/');
-  await ask(page, '30 km from Testford on quiet roads');
+  await ask(page, `${own(30, info)} km from Testford on quiet roads`);
   await expect(working(page)).toBeVisible();
-  await expect(page.getByRole('heading', { name: '30 km from Testford on quiet roads' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: `${own(30, info)} km from Testford on quiet roads` }),
+  ).toBeVisible();
   await expect(loops(page).nth(1)).toBeAttached();
   await expect(loops(page).first()).toBeChecked();
 
@@ -85,6 +91,91 @@ test('asks which place was meant', async ({ page }) => {
   await expect(loops(page).first()).toBeAttached();
 });
 
+/** The first loop's distance, as written. */
+const distanceOf = (page: Page) =>
+  page
+    .getByRole('row', { name: /Loop A/ })
+    .getByRole('cell')
+    .first()
+    .innerText();
+
+test('changes a ride by chatting, shows what changed, and downloads it', async ({ page }, info) => {
+  await page.goto('/');
+  await ask(page, `${own(32, info)} km from Testford on quiet roads`);
+  const changed = page.getByRole('region', { name: 'What changed' });
+  await expect(page.getByRole('heading', { name: `${own(32, info)} km from Testford on quiet roads` })).toBeVisible({ timeout: 15_000 }); // prettier-ignore
+  const first = await distanceOf(page);
+
+  // In their own words.
+  const box = page.getByLabel('Change loop A in your own words');
+  await box.fill('make it shorter');
+  await box.press('Enter');
+  await expect(page.getByRole('region', { name: 'Changing your ride' })).toBeVisible();
+  await expect(changed).toContainText(`was ${first}`, { timeout: 15_000 });
+  const second = await distanceOf(page);
+  expect(parseFloat(second)).toBeLessThan(parseFloat(first) * 0.95);
+
+  // With a button: a real place, and where its text comes from.
+  await page.getByRole('button', { name: 'Add a castle' }).click();
+  await expect(changed).toContainText('Now stops at Testford Castle', { timeout: 15_000 });
+  const source = page.getByRole('link', { name: /Wikipedia on Testford Castle/ });
+  await expect(source).toHaveAttribute('href', 'https://en.wikipedia.org/wiki/Testford_Castle');
+  await expect(page.getByRole('list', { name: 'Changes so far' }).getByRole('listitem')).toHaveText(['make it shorter', 'Add a castle']); // prettier-ignore
+
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download GPX' }).click()]); // prettier-ignore
+  expect(file.suggestedFilename()).toMatch(/^lanewise-testford-\d+km\.gpx$/);
+  const gpx = await readFile(await file.path(), 'utf8');
+  expect(gpx).toContain('<gpx version="1.1"');
+  expect(gpx).toContain('<name>Testford Castle</name>');
+  expect(gpx.match(/<trkpt /g)!.length).toBeGreaterThan(50);
+
+  // Undo goes back one change at a time.
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => distanceOf(page)).toBe(second);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => distanceOf(page)).toBe(first);
+  await expect(changed).toBeHidden();
+});
+
+test('keeps off a road that was picked from the list', async ({ page }, info) => {
+  await page.goto('/');
+  await ask(page, `${own(34, info)} km from Testford on quiet roads`);
+  const avoid = page.getByRole('button', { name: 'Avoid A1', exact: true }).first();
+  await avoid.click({ timeout: 15_000 });
+  await expect(page.getByText(/^Keeps off A1, which you had for \d/)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('button', { name: 'Avoid A1', exact: true })).toHaveCount(0);
+});
+
+test('keeps the ride when a change makes no sense', async ({ page }) => {
+  await page.goto('/');
+  const box = page.getByLabel('Change loop A in your own words');
+  await box.fill('what is the capital of France');
+  await page.getByRole('button', { name: 'Change', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'That didn’t say what to change' })).toBeVisible();
+  await expect(loops(page)).toHaveCount(3);
+});
+
+test('saves a ride in the browser, and renames, opens and deletes it', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Saved', exact: true })).toBeDisabled();
+  await page.reload();
+  await page.getByRole('button', { name: 'Saved (1)' }).click();
+  await expect(page.getByRole('heading', { name: 'Saved rides' })).toBeFocused();
+  await page.getByRole('button', { name: 'Rename Bath loop, 43 km' }).click();
+  await page.getByLabel('New name').fill('Sunday lanes');
+  await page.getByLabel('New name').press('Enter');
+  await page.getByRole('button', { name: /^Sunday lanes/ }).click();
+  await expect(page.getByRole('heading', { name: 'Sunday lanes' })).toBeVisible();
+  await expect(loops(page)).toHaveCount(1);
+
+  await page.getByRole('button', { name: 'Saved (1)' }).click();
+  await page.getByRole('button', { name: 'Delete Sunday lanes' }).click();
+  await expect(page.getByText('Deleted “Sunday lanes”.')).toBeVisible();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByRole('button', { name: /^Sunday lanes/ })).toBeVisible();
+});
+
 test('says when a limit is reached, and keeps the examples working', async ({ page }) => {
   await page.goto('/');
   const poem = page.getByRole('heading', { name: 'That doesn’t sound like a bike ride' });
@@ -117,6 +208,21 @@ test('meets WCAG AA in its main states', async ({ page }) => {
   expect((await check()).violations).toEqual([]);
 });
 
+test('meets WCAG AA after a change and in the saved rides', async ({ page }, info) => {
+  await page.goto('/');
+  const check = () =>
+    new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+  await ask(page, `${own(36, info)} km from Testford on quiet roads`);
+  await page.getByRole('button', { name: 'Shorter', exact: true }).click({ timeout: 15_000 });
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible({ timeout: 15_000 });
+  await still(page);
+  expect((await check()).violations).toEqual([]);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('button', { name: 'Saved (1)' }).click();
+  await still(page);
+  expect((await check()).violations).toEqual([]);
+});
+
 test('fits a phone, with a sheet that opens and closes', async ({ page }, info) => {
   test.skip(info.project.name !== 'phone');
   await page.goto('/');
@@ -130,8 +236,7 @@ test('fits a phone, with a sheet that opens and closes', async ({ page }, info) 
   await expect.poll(height).toBeLessThan(0.25);
 
   // Progress must be on screen, not below the edge of the sheet.
-  // A distance nothing else uses, because the server remembers answers.
-  await ask(page, `${45 + info.repeatEachIndex} km from Testford`);
+  await ask(page, `${own(45, info)} km from Testford`);
   await expect(working(page)).toBeInViewport();
   // And so must the comparison.
   await expect(page.getByRole('row', { name: /Loop B/ })).toBeInViewport({ timeout: 15_000 });

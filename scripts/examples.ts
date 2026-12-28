@@ -13,11 +13,13 @@ import { rideFacts } from '../src/assistant/facts';
 import { plainExplanation } from '../src/assistant/template';
 import { EXAMPLES } from '../src/examples/list';
 import type { ExampleId, SavedExample } from '../src/examples/list';
-import { generateLoops } from '../src/loops/generate';
-import { DEFAULT_SPEED_KMH, RidePlan, plannedDistance } from '../src/plan/plan';
-import { judgeLoops } from '../src/plan/run';
+import { makeRide } from '../src/plan/make';
+import { DEFAULT_SPEED_KMH } from '../src/plan/length';
+import { RidePlan } from '../src/plan/plan';
+import { describeStops } from '../src/plan/stops';
+import { createWikimediaGuide } from '../src/places/guide';
+import { createOsmPlaces } from '../src/places/osm';
 import { createOverpassRoads } from '../src/roads/overpass';
-import { withRoadTypes } from '../src/roads/refine';
 import { createOrs } from '../src/routing/ors';
 import { cachedFetch } from './cached-fetch';
 import { RIDES } from './places';
@@ -46,9 +48,11 @@ const plans: Record<ExampleId, { label: string; plan: Partial<RidePlan> }> = {
 };
 
 const routes = cachedFetch({ inFlight: 2, gapMs: 3_000, offline });
-const roadFetch = cachedFetch({ inFlight: 1, gapMs: 2_000, offline });
+const mapFetch = cachedFetch({ inFlight: 1, gapMs: 2_000, offline });
 const ors = createOrs({ apiKey: process.env.ORS_API_KEY?.trim() || 'offline', fetch: routes });
-const roads = createOverpassRoads({ fetch: roadFetch });
+const roads = createOverpassRoads({ fetch: mapFetch });
+const places = createOsmPlaces({ fetch: mapFetch });
+const guide = createWikimediaGuide({ fetch: mapFetch });
 
 await mkdir(OUT, { recursive: true });
 for (const { id, request } of EXAMPLES) {
@@ -59,32 +63,29 @@ for (const { id, request } of EXAMPLES) {
     bike: 'hybrid',
     hills: 'any',
     quiet: true,
+    towards: 'any',
     stops: [],
     avoid: [],
+    unmet: [],
     assumptions: [],
     ...given,
   });
-  const speedKmh = DEFAULT_SPEED_KMH[plan.bike];
-  const distance = plannedDistance(plan, speedKmh);
-  const refined = withRoadTypes(ors, roads, start, distance.distanceM);
-  const generated = await generateLoops(refined, {
-    start,
-    target: { distanceM: distance.distanceM, bike: plan.bike, hills: plan.hills, quiet: plan.quiet },
-    strategy: 'ring',
-    parallel: 2,
-  });
-  const ride = judgeLoops({
-    generated,
+  const ride = await makeRide({
     request,
     plan,
     readBy: 'example',
     place: { name: place.split(',')[0]!, label, at: start },
     startedFrom: 'town-centre',
-    distance,
-    speedKmh,
-    roadTypesKnown: await refined.roadTypesKnown,
-    attribution: [ors.attribution, roads.attribution],
+    speedKmh: DEFAULT_SPEED_KMH[plan.bike],
+    changed: null,
+    routing: ors,
+    roads,
+    places,
+    maxCalls: 6,
+    parallel: 2,
+    sightsWaitMs: 40_000,
   });
+  ride.about = await describeStops(ride.loops, guide);
   const saved: SavedExample = { ride, explanation: plainExplanation(rideFacts(ride), null) };
   const text = JSON.stringify(saved);
   await writeFile(join(OUT, `${id}.json`), text);
@@ -93,6 +94,8 @@ for (const { id, request } of EXAMPLES) {
     `${id}: ${ride.metRequest ? '' : 'near miss, '}${loops.join(', ')}; ${Math.round(text.length / 1_000)} kB`,
   );
   console.log(`  ${saved.explanation.summary}`);
+  for (const stop of ride.loops.flatMap((l) => l.stops))
+    console.log(`  ${stop.asked ? 'stop' : 'pass'} ${stop.name}: ${ride.about[stop.id]?.text ?? '-'}`);
   for (const [letter, note] of Object.entries(saved.explanation.notes)) console.log(`  ${letter}: ${note}`);
 }
-console.log(`${routes.live() + roadFetch.live()} live calls`);
+console.log(`${routes.live() + mapFetch.live()} live calls`);

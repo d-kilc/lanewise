@@ -1,4 +1,4 @@
-import { METRES_PER_MILE } from './plan/plan';
+import { METRES_PER_MILE } from './plan/length';
 
 export type Units = 'km' | 'mi';
 

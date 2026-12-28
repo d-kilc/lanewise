@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { destination, distanceM } from '../src/geo/geometry';
 import { findFingers } from '../src/loops/fingers';
-import { bypassFlaws, generateLoops, nextHeadings, ring, spreadHeadings } from '../src/loops/generate';
+import { ring } from '../src/loops/design';
+import { bypassFlaws, generateLoops, nextHeadings, spreadHeadings } from '../src/loops/generate';
 import { ascent, calmOf, measure } from '../src/loops/metrics';
 import { findRepeats, sharedShare } from '../src/loops/overlap';
 import { judge, pickDifferent } from '../src/loops/score';

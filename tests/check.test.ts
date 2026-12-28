@@ -14,6 +14,8 @@ const loop = (letter: 'A' | 'B', change: Partial<LoopFacts>): LoopFacts => ({
   longestBusyStretch: '1.2 km from 14.0 km on A367',
   biggerRoadsUsed: ['A367 for 1.2 km', 'Wellow Lane for 3.4 km'],
   probablyUnpaved: '3%',
+  stops: [],
+  yourLoopChanged: false,
   standsOutAs: [],
   notAsAsked: [],
   ...change,
@@ -22,6 +24,7 @@ const loop = (letter: 'A' | 'B', change: Partial<LoopFacts>): LoopFacts => ({
 const FACTS: RideFacts = {
   asked: { start: 'Bath, England, United Kingdom', distance: '40 km', bike: 'hybrid', hills: 'no preference', quietRoads: true }, // prettier-ignore
   metRequest: true,
+  changed: null,
   couldNotDo: [],
   loops: [
     loop('A', { standsOutAs: ['least climbing'] }),
@@ -67,6 +70,8 @@ describe('checking an explanation', () => {
     ['scenery', 'It is a scenic ride.', 'scenic'],
     ['a promise of safety', 'It is safe for children.', 'safe'],
     ['a café', 'There is a good café halfway.', 'café'],
+    ['an opening time', 'The castle is open today.', 'open'],
+    ['a closing time', 'It closes at 5.', 'closes'],
   ])('turns down %s', (_, text, quoted) => {
     expect(problems(text).join()).toContain(quoted);
   });

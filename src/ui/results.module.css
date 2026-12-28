@@ -10,6 +10,30 @@
   text-wrap: balance;
 }
 
+/* Each change follows the last, like a short conversation. */
+.trail {
+  margin: 0.25rem 0 0;
+  padding: 0;
+  font-weight: 600;
+  list-style: none;
+}
+
+.trail li {
+  display: flex;
+  gap: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.trail li::before {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin: 0.25rem 0 0 0.125rem;
+  border: solid var(--ink-3);
+  border-width: 0 0 2px 2px;
+  content: '';
+}
+
 .read {
   margin: 0.25rem 0 0;
   color: var(--ink-2);
@@ -259,14 +283,101 @@
   border-radius: 0.1875rem;
 }
 
-.detail > .bigger {
-  margin: 1rem 0 0;
-  font-size: 0.9375rem;
+.bigger {
+  margin-top: 1rem;
+}
+
+.bigger h4 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.bigger ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bigger li {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 2.5rem;
+}
+
+.bigger li + li {
+  border-top: 1px solid var(--line);
+}
+
+.bigger li span span {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.bigger button {
+  flex: none;
+  min-height: 2rem;
+  padding: 0 0.25rem;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.875rem 0;
+}
+
+.actions button {
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.actions button:hover:not(:disabled) {
+  background: var(--wash);
+}
+
+.actions .download {
+  background: var(--ink);
+  color: #fff;
+}
+
+.actions .download:hover {
+  background: var(--ink-2);
+}
+
+.actions button:disabled {
+  border-color: var(--line);
+  color: var(--ink-2);
+  cursor: default;
+}
+
+.actions p {
+  flex-basis: 100%;
+  margin: 0;
 }
 
 @media (pointer: coarse) {
   .speed button {
     min-width: 2.75rem;
     height: 2.75rem;
+  }
+
+  .bigger button {
+    min-height: 2.75rem;
   }
 }

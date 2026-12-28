@@ -56,3 +56,9 @@ export function pointToSegmentM(p: XY, a: XY, b: XY): number {
   const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
   return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
 }
+
+export const COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'] as const; // prettier-ignore
+export type Compass = (typeof COMPASS)[number];
+
+export const compass = (heading: number): Compass =>
+  COMPASS[Math.round((((heading % 360) + 360) % 360) / 45) % 8]!;

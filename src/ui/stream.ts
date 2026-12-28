@@ -6,6 +6,9 @@ export const CONNECTION: Problem = {
   detail: 'Check your internet and try again. The examples still work.',
 };
 
+/** An answer without one of these stopped too early. */
+const SETTLED = new Set<PlanEvent['type']>(['ride', 'problem', 'choose-place', 'choose-road']);
+
 /** Reads the server's answer: one JSON event on each line, handled as soon as it arrives. */
 export async function readEvents(response: Response, handle: (event: PlanEvent) => void): Promise<void> {
   if (!response.body) throw new Error('no answer');
@@ -15,7 +18,7 @@ export async function readEvents(response: Response, handle: (event: PlanEvent) 
   const take = (line: string) => {
     if (!line.trim()) return;
     const event = JSON.parse(line) as PlanEvent;
-    if (event.type === 'ride' || event.type === 'problem' || event.type === 'choose-place') settled = true;
+    if (SETTLED.has(event.type)) settled = true;
     handle(event);
   };
   for (;;) {

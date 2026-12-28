@@ -2,16 +2,23 @@ import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
 import { LimitError } from '../limits/limits';
+import { RideChange } from '../plan/change';
 import { RidePlan } from '../plan/plan';
 import { costMicros, maxCostMicros } from './pricing';
 import type { ClaudeModel } from './pricing';
-import { EXPLAIN, INTERPRET } from './prompts';
+import { CHANGE, EXPLAIN, INTERPRET } from './prompts';
 import { AssistantError } from './types';
 import type { Assistant, AssistantErrorKind, CallContext, CallRecord } from './types';
 
 const Interpretation = z.strictObject({
   kind: z.enum(['ride', 'not-a-ride']),
   plan: RidePlan.nullable(),
+});
+
+const ChangeReading = z.strictObject({
+  kind: z.enum(['change', 'new-ride', 'not-a-change']),
+  change: RideChange.nullable(),
+  newRide: RidePlan.nullable(),
 });
 
 const Draft = z.strictObject({
@@ -132,6 +139,22 @@ export function createClaude(options: {
       return answer.kind === 'ride' && answer.plan
         ? { kind: 'ride', plan: answer.plan }
         : { kind: 'not-a-ride' };
+    },
+
+    async change(message, ride, context) {
+      const answer = await ask(
+        {
+          purpose: 'change',
+          system: CHANGE,
+          data: JSON.stringify({ ride, message }),
+          schema: ChangeReading,
+          maxTokens: 3_000,
+        },
+        context,
+      );
+      if (answer.kind === 'change' && answer.change) return { kind: 'change', change: answer.change };
+      if (answer.kind === 'new-ride' && answer.newRide) return { kind: 'new-ride', plan: answer.newRide };
+      return { kind: 'not-a-change' };
     },
 
     explain: (facts, context) =>

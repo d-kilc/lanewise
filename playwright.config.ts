@@ -6,6 +6,12 @@ import { defineConfig, devices } from '@playwright/test';
  */
 const FAKES = 'http://localhost:3399';
 
+/** The map needs WebGL. Macs draw it with their own graphics chip, and other machines in software. */
+const GRAPHICS =
+  process.platform === 'darwin'
+    ? ['--use-angle=metal', '--enable-gpu']
+    : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
@@ -17,7 +23,7 @@ export default defineConfig({
     channel: 'chrome',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
-    launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] },
+    launchOptions: { args: GRAPHICS },
   },
   projects: [
     { name: 'desktop', use: { viewport: { width: 1280, height: 800 } } },
@@ -36,6 +42,12 @@ export default defineConfig({
         ROUTING_URL: `${FAKES}/ors`,
         GEOCODING_URL: `${FAKES}/pelias`,
         ROADS_URL: `${FAKES}/overpass`,
+        WIKIMEDIA_URL: `${FAKES}/wikimedia`,
+        // All tests share one server, so together they plan more than the app-wide limits allow.
+        LIMIT_ROUTES_PER_MINUTE: '2000',
+        LIMIT_ROUTES_PER_DAY: '20000',
+        LIMIT_SNAPS_PER_MINUTE: '2000',
+        LIMIT_SNAPS_PER_DAY: '20000',
         UPSTASH_REDIS_REST_URL: '',
         UPSTASH_REDIS_REST_TOKEN: '',
       },

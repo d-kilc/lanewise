@@ -4,17 +4,29 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent, RefObject } from 'react';
 import { EXAMPLES } from '../examples/list';
 import type { ExampleId, SavedExample } from '../examples/list';
+import { formatDistance } from '../format';
 import type { Units } from '../format';
+import { gpxName } from '../gpx';
+import { NO_CHANGE } from '../plan/from';
+import { DEFAULT_SPEED_KMH } from '../plan/length';
 import type { Letter } from '../plan/result';
+import type { RideChange } from '../plan/change';
+import { toSavedRide } from '../saved/types';
+import { ChangeBar } from './change';
+import { downloadGpx } from './download';
 import { HowPlanned } from './how';
 import { RouteMap } from './map';
 import type { MapHandle } from './map';
 import { PHONE, useMedia } from './media';
-import { ChoosePlace, ProblemNotice, Progress } from './notices';
+import { ChoosePlace, ChooseRoad, ProblemNotice, Progress } from './notices';
+import { Picked } from './picked';
+import type { Pick, Section } from './picked';
 import styles from './planner.module.css';
 import { Profile } from './profile';
 import { RequestForm } from './request';
 import { Results } from './results';
+import resultStyles from './results.module.css';
+import { SavedList, useSaved } from './saved';
 import { usePlanner } from './use-planner';
 
 type Snap = 'low' | 'half' | 'full';
@@ -29,8 +41,8 @@ export function Planner({
 }) {
   const planner = usePlanner(first);
   const { shown, planning, problem, choice } = planner;
-  /** The loops on the map belong to an earlier request. */
-  const waiting = planning !== null || choice !== null;
+  /** The loops on the map belong to an earlier request. While one is being changed, they still matter. */
+  const waiting = (planning !== null && !planning.changing) || (choice !== null && !choice.changing);
   const [text, setText] = useState('');
   const [units, setUnits] = useState<Units>('km');
   const [hoverM, setHoverM] = useState<number | null>(null);
@@ -38,22 +50,31 @@ export function Planner({
   const map = useRef<MapHandle>(null);
   const results = useRef<HTMLDivElement>(null);
 
+  const saved = useSaved();
+  const [listOpen, setListOpen] = useState(false);
+
   // A new ride starts with its first loop selected and its own speed. Both belong to that ride only.
   const ride = shown?.ride ?? null;
-  const [choices, setChoices] = useState<{ ride: typeof ride; selected?: Letter; speedKmh?: number }>({
-    ride,
-  });
-  const mine = choices.ride === ride ? choices : { ride };
-  const selected = ride ? (mine.selected ?? ride.loops[0]?.letter ?? null) : null;
+  const key = shown?.key ?? -1;
+  const [choices, setChoices] = useState<{ key: number; selected?: Letter; speedKmh?: number; pick?: Pick; savedAs?: Partial<Record<Letter, string>> }>({ key }); // prettier-ignore
+  const mine = choices.key === key ? choices : { key };
+  const selected = mine.selected ?? shown?.selected ?? ride?.loops[0]?.letter ?? null;
   const speedKmh = mine.speedKmh ?? ride?.speedKmh ?? 16;
   const loop = ride?.loops.find((l) => l.letter === selected);
+  const choose = useCallback(
+    (more: Partial<typeof choices>) => setChoices((c) => ({ ...(c.key === key ? c : {}), ...more, key })),
+    [key],
+  );
 
   const select = useCallback(
     (letter: Letter) => {
       setHoverM(null);
-      setChoices((c) => ({ ...(c.ride === ride ? c : {}), ride, selected: letter }));
+      setChoices((c) => {
+        const { pick: _closed, ...rest } = c.key === key ? c : { key };
+        return { ...rest, key, selected: letter };
+      });
     },
-    [ride],
+    [key],
   );
 
   const { snap, setSnap, coveredPx, panel, handle } = useSheet();
@@ -69,8 +90,36 @@ export function Planner({
     toResults();
   };
 
+  const change = (message: string, ready: RideChange | null, section?: Section) => {
+    if (!ride || !loop) return;
+    setHoverM(null);
+    choose({ pick: undefined });
+    // Their own speed is kept. Otherwise the usual one is used, which depends on the bike.
+    const own = speedKmh === DEFAULT_SPEED_KMH[ride.plan.bike] ? null : speedKmh;
+    planner.change({ message, loop, change: ready, speedKmh: own, ...(section && { section }) });
+    toResults();
+  };
+  const avoid = (name: string, section?: Section) =>
+    change(`Avoid ${name}`, { ...NO_CHANGE, avoid: [name.slice(0, 120)] }, section);
+
+  const savedAs = loop && (shown?.saved?.id ?? mine.savedAs?.[loop.letter]);
+  const isSaved = saved.rides.some((r) => r.id === savedAs);
+  const save = async () => {
+    if (!shown || !loop) return;
+    const id = crypto.randomUUID();
+    const note = shown.explanation?.notes[loop.letter] ?? null;
+    const details = { id, now: new Date(), name: gpxName(shown.ride, loop), trail: shown.trail, note };
+    if (await saved.save(toSavedRide(shown.ride, loop.letter, details)))
+      choose({ savedAs: { ...mine.savedAs, [loop.letter]: id } });
+  };
+
   const loops = useMemo(() => ride?.loops ?? [], [ride]);
-  const profile = loop && <Profile key={loop.letter} {...{ loop, units, hoverM }} onHover={setHoverM} />;
+  const pickedM = mine.pick?.kind === 'road' ? mine.pick.atM : null;
+  const markM = hoverM ?? pickedM;
+  const profile = loop && (
+    <Profile key={loop.letter} {...{ loop, units }} hoverM={markM} onHover={setHoverM} />
+  );
+  const ready = !planning && !choice && !listOpen;
 
   return (
     <main className={styles.app}>
@@ -89,6 +138,17 @@ export function Planner({
         >
           <header className={styles.header}>
             <h1>Lanewise</h1>
+            <button
+              type="button"
+              className={styles.savedButton}
+              aria-expanded={listOpen}
+              onClick={() => {
+                setListOpen(!listOpen);
+                setSnap('half');
+              }}
+            >
+              Saved{saved.rides.length > 0 && ` (${saved.rides.length})`}
+            </button>
             <fieldset className={styles.units}>
               <legend className="visually-hidden">Units</legend>
               {(['km', 'mi'] as const).map((u) => (
@@ -99,62 +159,133 @@ export function Planner({
               ))}
             </fieldset>
           </header>
-          <RequestForm
-            text={text}
-            onText={setText}
-            maxChars={maxChars}
-            busy={planning !== null}
-            example={waiting ? null : (shown?.example ?? null)}
-            onPlan={plan}
-            onStop={planner.dismiss}
-            onExample={(id) => {
-              setHoverM(null);
-              setText(EXAMPLES.find((e) => e.id === id)!.request);
-              planner.openExample(id);
-              toResults();
-            }}
-            onFocus={() => setSnap('full')}
-          />
-
-          <div ref={results} className={styles.results}>
-            {problem && <ProblemNotice problem={problem} onDismiss={planner.dismiss} />}
-            {choice && (
-              <ChoosePlace
-                question={choice.question}
-                onDismiss={planner.dismiss}
-                onChoose={(place) => {
-                  const { plan: read, readBy } = choice.question;
-                  planner.carryOn({ request: choice.request, plan: read, readBy, place, speedKmh: null });
+          {listOpen ? (
+            <SavedList
+              {...{ saved, units }}
+              onClose={() => setListOpen(false)}
+              onOpen={(from) => {
+                setListOpen(false);
+                setHoverM(null);
+                setText(from.trail[0] ?? '');
+                planner.open(from);
+                toResults();
+              }}
+            />
+          ) : (
+            <>
+              <RequestForm
+                text={text}
+                onText={setText}
+                maxChars={maxChars}
+                busy={planning !== null && !planning.changing}
+                example={waiting ? null : (shown?.example ?? null)}
+                onPlan={plan}
+                onStop={planner.dismiss}
+                onExample={(id) => {
+                  setHoverM(null);
+                  setText(EXAMPLES.find((e) => e.id === id)!.request);
+                  planner.openExample(id);
+                  toResults();
                 }}
+                onFocus={() => setSnap('full')}
               />
-            )}
-            {planning && <Progress planning={planning} units={units} />}
-            {shown && !planning && !choice && (
-              <>
-                <Results
-                  {...{ shown, units, speedKmh, selected }}
-                  onSelect={select}
-                  onSpeed={(kmh) =>
-                    setChoices((c) => ({ ...(c.ride === ride ? c : {}), ride, speedKmh: kmh }))
-                  }
-                  onReplan={() => {
-                    const { request, plan: read, readBy, place } = shown.ride;
-                    planner.carryOn({ request, plan: read, readBy, place, speedKmh });
-                    toResults();
-                  }}
-                >
-                  {phone && profile}
-                </Results>
-                <HowPlanned shown={shown} units={units} />
-              </>
-            )}
-          </div>
+
+              <div ref={results} className={styles.results}>
+                {problem && <ProblemNotice problem={problem} onDismiss={planner.dismiss} />}
+                {choice?.question.type === 'choose-place' && (
+                  <ChoosePlace
+                    question={choice.question}
+                    onDismiss={planner.dismiss}
+                    onChoose={(place) => {
+                      if (choice.question.type !== 'choose-place') return;
+                      const { plan: read, readBy } = choice.question;
+                      planner.carryOn({ request: choice.request, plan: read, readBy, place, speedKmh: null });
+                    }}
+                  />
+                )}
+                {choice?.question.type === 'choose-road' && (
+                  <ChooseRoad
+                    question={choice.question}
+                    units={units}
+                    onDismiss={planner.dismiss}
+                    onChoose={(name) => {
+                      if (choice.question.type !== 'choose-road') return;
+                      const { change: read } = choice.question;
+                      change(choice.request, {
+                        ...read,
+                        avoid: [...read.avoid.slice(0, 2), name.slice(0, 120)],
+                      });
+                    }}
+                  />
+                )}
+                {planning && <Progress planning={planning} units={units} onStop={planner.dismiss} />}
+                {shown && !planning && !choice && (
+                  <>
+                    <Results
+                      {...{ shown, units, speedKmh, selected }}
+                      onSelect={select}
+                      onSpeed={(kmh) => choose({ speedKmh: kmh })}
+                      onReplan={() => {
+                        const { request, plan: read, readBy, place, change: made } = shown.ride;
+                        // A changed ride keeps its shape and the roads it avoids.
+                        if (made) change('Same time at my speed', { ...NO_CHANGE, length: read.length });
+                        else planner.carryOn({ request, plan: read, readBy, place, speedKmh });
+                        toResults();
+                      }}
+                      onUndo={() => {
+                        setHoverM(null);
+                        planner.undo();
+                      }}
+                      onAvoid={avoid}
+                      actions={
+                        loop && (
+                          <div className={resultStyles.actions}>
+                            <button
+                              type="button"
+                              className={resultStyles.download}
+                              onClick={() => downloadGpx(shown.ride, loop)}
+                            >
+                              Download GPX
+                            </button>
+                            <button type="button" disabled={isSaved} onClick={() => void save()}>
+                              {isSaved ? 'Saved' : 'Save'}
+                            </button>
+                            {saved.problem && <p role="alert">{saved.problem}</p>}
+                          </div>
+                        )
+                      }
+                    >
+                      {phone && profile}
+                    </Results>
+                    <HowPlanned shown={shown} units={units} />
+                  </>
+                )}
+              </div>
+            </>
+          )}
           <footer className={styles.footer}>
             Routes by <a href="https://openrouteservice.org/">openrouteservice</a> (HeiGIT), licensed{' '}
             <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. Map data ©{' '}
-            <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.
+            <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Place texts from{' '}
+            <a href="https://www.wikidata.org/">Wikidata</a> and{' '}
+            <a href="https://en.wikipedia.org/">Wikipedia</a> (CC BY-SA 4.0).
           </footer>
         </div>
+        {ready && ride && loop && (
+          <div className={styles.changeBar}>
+            <ChangeBar
+              key={key}
+              {...{ ride, loop, maxChars }}
+              onChange={change}
+              onFocus={() => setSnap((now) => (now === 'low' ? 'half' : now))}
+            />
+          </div>
+        )}
+        <p className="visually-hidden" role="status">
+          {ready && shown?.before && loop
+            ? `The ride has changed. Loop ${loop.letter} is ${formatDistance(loop.distanceM, units)}.`
+            : ''}
+        </p>
       </section>
 
       <div className={styles.stage} data-dim={waiting || undefined}>
@@ -163,11 +294,24 @@ export function Planner({
             ref={map}
             loops={loops}
             start={ride?.place.at ?? first.saved.ride.place.at}
-            {...{ selected, hoverM, units }}
+            before={shown?.before?.line ?? null}
+            {...{ selected, units }}
+            hoverM={markM}
             onSelect={select}
+            onPick={(pick) => choose({ pick: pick ?? undefined })}
             onHover={setHoverM}
             coveredPx={coveredPx}
           />
+          {mine.pick && loop && ride && !waiting && (
+            <Picked
+              pick={mine.pick}
+              {...{ loop, units }}
+              about={ride.about}
+              busy={planning !== null || choice !== null}
+              onAvoid={(road) => avoid(road.name, road)}
+              onClose={() => choose({ pick: undefined })}
+            />
+          )}
         </div>
         {!phone && profile && <div className={styles.dock}>{profile}</div>}
       </div>

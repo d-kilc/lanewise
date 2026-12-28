@@ -1,4 +1,4 @@
-import { formatDistance, formatShare } from '../format';
+import { convertUnits, formatDistance, formatShare } from '../format';
 import type { Units } from '../format';
 import type { ReadBy } from '../plan/result';
 import styles from './how.module.css';
@@ -27,6 +27,12 @@ export function HowPlanned({ shown, units }: { shown: Shown; units: Units }) {
         <li>
           <h3>Read</h3>
           <p>{READ_BY[ride.readBy]}</p>
+          {ride.change && (
+            <p>
+              This ride came from loop {ride.change.from}, {km(ride.change.before.distanceM)}. What changed:{' '}
+              {convertUnits(ride.change.asked.join(', '), units)}. Code worked out the new figures.
+            </p>
+          )}
           <pre tabIndex={0} aria-label="The ride plan as data">
             {JSON.stringify(ride.plan, null, 2)}
           </pre>
@@ -39,10 +45,22 @@ export function HowPlanned({ shown, units }: { shown: Shown; units: Units }) {
           </p>
         </li>
         <li>
+          <h3>Stops</h3>
+          <p>
+            {ride.placesFound === null
+              ? 'Places couldn’t be looked up in time, so sights on the way may be missing.'
+              : `OpenStreetMap has ${ride.placesFound} castles, viewpoints and other places worth a stop within reach. ${ride.plan.stops.length ? 'Loops were built through the ones that fit.' : 'The ones each loop passes are listed with it.'}`}{' '}
+            Descriptions are copied from Wikidata and Wikipedia, not written by Claude.
+          </p>
+        </li>
+        <li>
           <h3>Generate</h3>
           <p>
-            openrouteservice was asked for {ride.routingCalls} routes of about {km(ride.targetM)}. Dead ends
-            were cut off, and weak loops were tried again with a different shape.
+            openrouteservice was asked for {ride.routingCalls} routes of about {km(ride.targetM)}.{' '}
+            {ride.change && 'Your own loop was reshaped first, then new ones were tried. '}
+            {ride.avoiding.length > 0 &&
+              `Small areas along ${ride.avoiding.map((a) => a.name).join(' and ')} were closed to it. `}
+            Dead ends were cut off, and weak loops were tried again with a different shape.
           </p>
         </li>
         <li>

@@ -3,6 +3,7 @@ import { rememberInMemory } from '../src/cache/memory';
 import { LimitConfig } from '../src/limits/config';
 import { createStandIn } from '../src/assistant/stand-in';
 import type { PlannerParts } from '../src/plan/run';
+import type { About, Place, PlaceFinder, PlaceGuide, PlaceQuery } from '../src/places/types';
 import type { RoadSource } from '../src/roads/types';
 import type { EngineResult, Route, RoutingProvider } from '../src/routing/types';
 import { distanceM } from '../src/geo/geometry';
@@ -47,8 +48,42 @@ export const fakeGeocoder = (matches: PlaceMatch[] = [BATH]): Geocoder & { asked
 
 export const noNewRoads: RoadSource = {
   attribution: 'Fake roads',
-  around: () => Promise.resolve({ refine: (route: Route) => route }),
+  around: () => Promise.resolve({ refine: (route: Route) => route, named: () => [] }),
 };
+
+export const fakePlaces = (found: Place[] = []): PlaceFinder & { asked: PlaceQuery[][] } => {
+  const asked: PlaceQuery[][] = [];
+  return {
+    attribution: 'Fake map data',
+    asked,
+    around(_, __, wanted) {
+      asked.push(wanted);
+      return Promise.resolve(found);
+    },
+  };
+};
+
+/** Knows one line about everything, and a longer text about whatever has an article. */
+export const fakeGuide = (articles: Record<string, string> = {}): PlaceGuide => ({
+  brief: (ids) =>
+    Promise.resolve(
+      new Map(
+        ids.map((id) => [
+          id,
+          {
+            brief: { text: `A brief about ${id}`, source: 'Wikidata', url: `https://www.wikidata.org/wiki/${id}` } satisfies About, // prettier-ignore
+            article: articles[id] ? id : null,
+          },
+        ]),
+      ),
+    ),
+  article: (title) =>
+    Promise.resolve({
+      text: articles[title]!,
+      source: 'Wikipedia',
+      url: `https://en.wikipedia.org/wiki/${title}`,
+    }),
+});
 
 export function fakeParts(change: Partial<PlannerParts> = {}): PlannerParts {
   return {
@@ -57,6 +92,8 @@ export function fakeParts(change: Partial<PlannerParts> = {}): PlannerParts {
     routing: fakeRouting().provider,
     centres: { find: () => Promise.resolve(null) },
     roads: noNewRoads,
+    places: fakePlaces(),
+    guide: fakeGuide(),
     saved: {
       centres: rememberInMemory({ max: 10, ttlMs: 60_000 }),
       places: rememberInMemory({ max: 10, ttlMs: 60_000 }),

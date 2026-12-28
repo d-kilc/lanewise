@@ -1,0 +1,74 @@
+.picked {
+  position: absolute;
+  z-index: 2;
+  /* Clear of the map's credits. */
+  bottom: 2.25rem;
+  left: 50%;
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  width: max-content;
+  max-width: min(26rem, calc(100% - 7rem));
+  padding: 0.75rem 0.5rem 0.75rem 1rem;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--paper);
+  transform: translateX(-50%);
+}
+
+.picked p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.avoid {
+  min-height: 2.5rem;
+  margin-top: 0.5rem;
+  padding: 0 0.875rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: var(--ink);
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.avoid:hover {
+  background: var(--ink-2);
+}
+
+.close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-top: -0.375rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--wash);
+}
+
+.close svg {
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-width: 2;
+}
+
+@media (max-width: 767px) {
+  .picked {
+    bottom: calc(var(--sheet, 56dvh) + 2.5rem);
+    max-width: calc(100% - 1.5rem);
+    max-height: 30dvh;
+    overflow-y: auto;
+  }
+}

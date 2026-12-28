@@ -16,6 +16,7 @@ const Env = z.object({
   ROUTING_URL: z.url().optional(),
   GEOCODING_URL: z.url().optional(),
   ROADS_URL: z.url().optional(),
+  WIKIMEDIA_URL: z.url().optional(),
   UPSTASH_REDIS_REST_URL: z.url({ protocol: /^https$/ }).optional(),
   UPSTASH_REDIS_REST_TOKEN: optional,
   VISITOR_HASH_SECRET: z.string().min(32).optional(),

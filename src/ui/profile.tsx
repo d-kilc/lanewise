@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FEET_PER_METRE, formatClimb, formatDistance } from '../format';
 import type { Units } from '../format';
-import { METRES_PER_MILE } from '../plan/plan';
+import { METRES_PER_MILE } from '../plan/length';
 import type { PlannedLoop } from '../plan/result';
 import {
   distanceTicks,

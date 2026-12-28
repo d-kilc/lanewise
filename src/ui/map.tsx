@@ -8,12 +8,16 @@ import type { Units } from '../format';
 import type { LonLat } from '../geo/geometry';
 import { LETTERS } from '../plan/result';
 import type { Letter, PlannedLoop } from '../plan/result';
+import { KIND_WORDS } from '../plan/words';
 import { farthestPoint, measure, positionAt, stretchesOf } from './along';
+import { ICONS } from './icons';
 import { COLOURS } from './jersey';
 import styles from './map.module.css';
+import type { Pick } from './picked';
 
 const STYLE = 'https://tiles.openfreemap.org/styles/positron';
 const INK = '#10182f';
+const GREY = '#5a6480';
 /** Further out than this, the middle of the map could be anywhere, so it isn't used as a start. */
 const MIN_ZOOM_FOR_START = 9;
 
@@ -26,8 +30,12 @@ export function RouteMap(props: {
   ref: Ref<MapHandle>;
   loops: PlannedLoop[];
   start: LonLat;
+  /** The loop as it was before the last change. */
+  before: LonLat[] | null;
   selected: Letter | null;
   onSelect: (letter: Letter) => void;
+  /** A stop, or a spot on the selected loop, was clicked. Null for anywhere else. */
+  onPick: (pick: Pick | null) => void;
   /** Distance along the selected loop being pointed at, shared with the profile. */
   hoverM: number | null;
   onHover: (m: number | null) => void;
@@ -35,7 +43,7 @@ export function RouteMap(props: {
   /** Pixels at the bottom covered by the sheet on a phone. */
   coveredPx: () => number;
 }) {
-  const { ref, loops, start, selected, hoverM, units } = props;
+  const { ref, loops, start, before, selected, hoverM, units } = props;
   const box = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<MapLibre | null>(null);
   const [failed, setFailed] = useState(false);
@@ -45,12 +53,20 @@ export function RouteMap(props: {
   });
 
   const select = useEffectEvent(props.onSelect);
+  const pick = useEffectEvent(props.onPick);
   const hover = useEffectEvent(props.onHover);
   const covered = useEffectEvent(props.coveredPx);
   const now = useEffectEvent(() => selected);
   const pointed = useEffectEvent((at: LonLat) => {
     const loop = loops.find((l) => l.letter === selected);
     return loop ? nearestAlong(loop.line, at) : null;
+  });
+  /** Clicking another loop selects it. Clicking the selected one asks about that spot. */
+  const click = useEffectEvent((letters: Letter[], at: LonLat) => {
+    const atM = pointed(at);
+    if (selected && letters.includes(selected) && atM !== null) props.onPick({ kind: 'road', atM });
+    else if (letters[0]) props.onSelect(letters[0]);
+    else props.onPick(null);
   });
 
   useImperativeHandle(
@@ -97,8 +113,12 @@ export function RouteMap(props: {
         ready.once('load', () => {
           if (gone) return;
           addLayers(ready);
+          ready.on('click', (e) => {
+            const under = ready.queryRenderedFeatures(e.point, { layers: LETTERS.map((l) => `${l}-hit`) });
+            const letters = LETTERS.filter((l) => under.some((f) => f.layer.id === `${l}-hit`));
+            click(letters, [e.lngLat.lng, e.lngLat.lat]);
+          });
           for (const letter of LETTERS) {
-            ready.on('click', `${letter}-hit`, () => select(letter));
             ready.on('mousemove', `${letter}-hit`, (e) => {
               ready.getCanvas().style.cursor = 'pointer';
               hover(pointed([e.lngLat.lng, e.lngLat.lat]));
@@ -172,6 +192,36 @@ export function RouteMap(props: {
       current.letters = {};
     };
   }, [map, loops, start]);
+
+  useEffect(() => {
+    map?.getSource<GeoJSONSource>('before')?.setData(lines(before ? [before] : []));
+  }, [map, before]);
+
+  // Stops are shown for the selected loop only, or three loops' worth would hide the map.
+  useEffect(() => {
+    const loop = loops.find((l) => l.letter === selected);
+    if (!map || !loop?.stops.length) return;
+    let gone = false;
+    const made: Marker[] = [];
+    void import('maplibre-gl').then(({ Marker }) => {
+      if (gone) return;
+      for (const stop of loop.stops) {
+        const element = pin(styles.stop!, '');
+        element.toggleAttribute('data-asked', stop.asked);
+        element.title = stop.name ?? KIND_WORDS[stop.kind];
+        element.innerHTML = `<svg width="20" height="20" viewBox="0 0 20 20"><path d="${ICONS[stop.kind]}"/></svg>`;
+        element.addEventListener('click', (e) => {
+          e.stopPropagation();
+          pick({ kind: 'stop', id: stop.id });
+        });
+        made.push(new Marker({ element }).setLngLat([...stop.at]).addTo(map));
+      }
+    });
+    return () => {
+      gone = true;
+      for (const marker of made) marker.remove();
+    };
+  }, [map, loops, selected]);
 
   useEffect(() => {
     if (map) scale.current?.setUnit(units === 'mi' ? 'imperial' : 'metric');
@@ -248,6 +298,8 @@ function addLayers(map: MapLibre): void {
   const add = (layer: AddLayerObject) => map.addLayer(layer, names);
   const empty = lines([]);
   const round = { 'line-cap': 'round', 'line-join': 'round' } as const;
+  map.addSource('before', { type: 'geojson', data: empty });
+  add({ id: 'before', type: 'line', source: 'before', layout: { 'line-join': 'round' }, paint: { 'line-color': GREY, 'line-width': 3, 'line-dasharray': [1.7, 1.3] } }); // prettier-ignore
   for (const letter of LETTERS) {
     const [line, busy] = [`${letter}-line`, `${letter}-busy`];
     map.addSource(line, { type: 'geojson', data: empty });

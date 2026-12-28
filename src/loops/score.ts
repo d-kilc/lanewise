@@ -123,6 +123,9 @@ export function judge(metrics: LoopMetrics, target: LoopTarget): Verdict {
   return { score: Math.max(0, 100 - lost), penalties, rejected };
 }
 
+/** Below this, a loop is only worth showing if there is nothing better. */
+const POOR_SCORE = 35;
+
 export interface Judged {
   route: Route;
   metrics: LoopMetrics;
@@ -137,19 +140,33 @@ export interface Selection<T> {
   tooSimilar: { loop: T; to: T; shared: number }[];
 }
 
+export interface PickOptions<T> {
+  count?: number;
+  maxShared?: number;
+  /** The best of these leads the list, whatever the others score. */
+  first?: (loop: T) => boolean;
+}
+
 /**
  * Best loops first, skipping any that mostly follow the same roads as a better one. When nothing
  * passes, up to two near misses are picked instead. A loop that isn't worth riding never is.
  */
-export function pickDifferent<T extends Judged>(loops: T[], count = 3, maxShared = 0.5): Selection<T> {
+export function pickDifferent<T extends Judged>(
+  loops: T[],
+  { count = 3, maxShared = 0.5, first = () => false }: PickOptions<T> = {},
+): Selection<T> {
   const passed = loops.filter((l) => l.verdict.rejected.length === 0);
   const metRequest = passed.length > 0;
   const pool = metRequest ? passed : loops.filter((l) => l.verdict.rejected.every((r) => r.near));
   const limit = metRequest ? count : Math.min(count, 2);
 
+  const best = [...pool].sort((a, b) => b.verdict.score - a.verdict.score);
+  const own = best.findIndex(first);
+  if (own > 0) best.unshift(...best.splice(own, 1));
+
   const picked: T[] = [];
   const tooSimilar: Selection<T>['tooSimilar'] = [];
-  for (const loop of pool.sort((a, b) => b.verdict.score - a.verdict.score)) {
+  for (const loop of best) {
     let closest: { to: T; shared: number } | null = null;
     for (const other of picked) {
       const shared = Math.max(
@@ -159,6 +176,8 @@ export function pickDifferent<T extends Judged>(loops: T[], count = 3, maxShared
       if (!closest || shared > closest.shared) closest = { to: other, shared };
     }
     if (closest && closest.shared > maxShared) tooSimilar.push({ loop, ...closest });
+    // One good loop is a better answer than a good one and a poor one.
+    else if (picked.length && loop.verdict.score < POOR_SCORE) continue;
     else if (picked.length < limit) picked.push(loop);
   }
   return { picked, metRequest, tooSimilar };

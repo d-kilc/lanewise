@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { checkExplanation } from '../assistant/check';
-import { rideFacts } from '../assistant/facts';
+import { changeFacts, rideFacts } from '../assistant/facts';
 import { plainExplanation } from '../assistant/template';
 import { AssistantError } from '../assistant/types';
 import type { Assistant, AssistantErrorKind, CallRecord } from '../assistant/types';
@@ -12,20 +12,20 @@ import type { LonLat } from '../geo/geometry';
 import type { LimitConfig } from '../limits/config';
 import { LimitError } from '../limits/limits';
 import type { RequestAllowance } from '../limits/limits';
-import { generateLoops } from '../loops/generate';
-import type { GenerateResult } from '../loops/generate';
-import { pickDifferent } from '../loops/score';
-import { withRoadTypes } from '../roads/refine';
+import type { PlaceFinder, PlaceGuide } from '../places/types';
 import type { RoadSource } from '../roads/types';
 import { withLimits } from '../routing/limited';
 import { RoutingError } from '../routing/types';
 import type { EngineResult, RoutingProvider } from '../routing/types';
-import { DEFAULT_SPEED_KMH, MAX_DISTANCE_M, MIN_DISTANCE_M, RidePlan, plannedDistance } from './plan';
-import type { PlannedDistance } from './plan';
-import { toPlannedLoop } from './loop';
-import { PROBLEMS, limitProblem, placeNotFound, tooLong } from './problems';
-import { LETTERS } from './result';
+import { RideChange, RideFrom, applyChange } from './change';
+import type { Changed } from './change';
+import { isEmptyChange } from './from';
+import { makeRide } from './make';
+import { DEFAULT_SPEED_KMH, plannedDistance } from './length';
+import { RidePlan } from './plan';
+import { PROBLEMS, Stop, cantChange, limitProblem, placeNotFound, tooLong } from './problems';
 import type { Explanation, PlanEvent, PlannedRide, Problem, ReadBy } from './result';
+import { describeStops } from './stops';
 
 const Position = z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]).readonly();
 
@@ -44,6 +44,8 @@ export const PlanRequest = z.strictObject({
       place: z.strictObject({ name: z.string().max(200), label: z.string().max(300), at: Position }),
     })
     .nullable(),
+  /** The ride to change. With `change` filled in, by a button, there is nothing to read. */
+  refine: z.strictObject({ from: RideFrom, change: RideChange.nullable() }).nullable(),
 });
 export type PlanRequest = z.infer<typeof PlanRequest>;
 
@@ -54,6 +56,8 @@ export interface PlannerParts {
   centres: TownCentres;
   routing: RoutingProvider | null;
   roads: RoadSource;
+  places: PlaceFinder;
+  guide: PlaceGuide;
   /** Saved answers. They sit in front of the limits, so only calls that really go out are counted. */
   saved: { places: Remember<PlaceMatch[]>; centres: Remember<LonLat | null>; routes: Remember<EngineResult> };
   config: LimitConfig;
@@ -66,15 +70,8 @@ export interface RunContext {
   onCall?: (record: CallRecord) => void;
 }
 
-/** Ends planning with a message for the visitor. */
-class Stop extends Error {
-  constructor(readonly problem: Problem) {
-    super(problem.kind);
-  }
-}
-
 /**
- * One request, start to finish: read it, find the place, make and judge loops, explain them. Each
+ * One request or change, start to finish: read it, find the place, make and judge loops, explain them. Each
  * step reports real progress as it happens. The loops are sent as soon as they exist, and the
  * explanation follows, so nobody waits for prose to see a map.
  */
@@ -102,43 +99,105 @@ function explainFailure(error: unknown, config: LimitConfig): Problem {
   return PROBLEMS.routingDown;
 }
 
-async function run(
-  request: PlanRequest,
-  parts: PlannerParts,
-  { allowance, emit, signal, onCall }: RunContext,
-): Promise<PlannedRide | null> {
-  const { assistant, geocoder, routing, config } = parts;
-  const { message, carryOn, mapCentre } = request;
-  if (!message) throw new Stop(PROBLEMS.empty);
-  if (message.length > config.LIMIT_MESSAGE_CHARS) throw new Stop(tooLong(config.LIMIT_MESSAGE_CHARS));
-  const calls = { allowance, ...(signal && { signal }), ...(onCall && { onCall }) };
+type Calls = Pick<RunContext, 'allowance' | 'signal' | 'onCall'>;
 
-  // 1. Read
-  let plan: RidePlan;
-  let readBy: ReadBy;
-  if (carryOn) {
-    ({ plan, readBy } = carryOn);
-  } else {
+/** What there is to plan once the words have been read. */
+interface Understood {
+  plan: RidePlan;
+  readBy: ReadBy;
+  changed: Changed | null;
+  /** Known already for a change, or after picking from a list. */
+  place: PlaceMatch | null;
+  startedFrom: PlannedRide['startedFrom'] | null;
+}
+
+/** Null when the visitor has to answer a question first. */
+async function read(
+  { message, carryOn, refine, speedKmh }: PlanRequest,
+  assistant: Assistant | null,
+  emit: RunContext['emit'],
+  calls: Calls,
+): Promise<Understood | null> {
+  if (carryOn) return { ...carryOn, changed: null, startedFrom: null };
+  const reader = () => {
     if (!assistant) throw new Stop(PROBLEMS.assistantDown);
-    emit({ type: 'step', step: 'read', detail: 'Reading your request' });
-    const read = await assistant.interpret(message, calls);
-    if (read.kind === 'not-a-ride') throw new Stop(PROBLEMS.notARide);
-    ({ plan } = read);
-    readBy = assistant.id;
-  }
-  const speedKmh = request.speedKmh ?? DEFAULT_SPEED_KMH[plan.bike];
-  const distance = plannedDistance(plan, speedKmh);
-  emit({ type: 'read', plan, readBy, targetM: distance.distanceM, speedKmh });
+    return assistant;
+  };
+  const fresh = (plan: RidePlan): Understood => ({
+    plan,
+    readBy: reader().id,
+    changed: null,
+    place: null,
+    startedFrom: null,
+  });
 
-  // 2. Locate
-  let place: PlaceMatch;
-  if (carryOn) {
-    ({ place } = carryOn);
-  } else if (plan.place.kind === 'map-area') {
+  if (!refine) {
+    emit({ type: 'step', step: 'read', detail: 'Reading your request' });
+    const answer = await reader().interpret(message, calls);
+    if (answer.kind === 'not-a-ride') throw new Stop(PROBLEMS.notARide);
+    return fresh(answer.plan);
+  }
+
+  const { from } = refine;
+  let { change } = refine;
+  let readBy: ReadBy = from.readBy;
+  if (!change) {
+    emit({ type: 'step', step: 'read', detail: 'Reading your change' });
+    const answer = await reader().change(message, changeFacts(from), calls);
+    if (answer.kind === 'not-a-change') throw new Stop(PROBLEMS.notAChange);
+    if (answer.kind === 'new-ride') return fresh(answer.plan);
+    ({ change } = answer);
+    readBy = reader().id;
+  }
+  if (change.unclearRoad) {
+    const letter = change.loop === 'selected' ? from.selected : change.loop;
+    const roads = (from.loops.find((l) => l.letter === letter) ?? from.loops[0]!).roads;
+    const bigger = roads.filter((r) => r.bigger);
+    const options = (bigger.length ? bigger : roads)
+      .slice(0, 5)
+      .map(({ name, metres }) => ({ name, metres }));
+    if (options.length === 0) throw new Stop(PROBLEMS.noNamedRoads);
+    if (options.length > 1) {
+      emit({ type: 'choose-road', change: { ...change, unclearRoad: false }, options });
+      return null;
+    }
+    // There is only one road they can mean.
+    change = { ...change, unclearRoad: false, avoid: [...change.avoid, options[0]!.name] };
+  }
+  if (isEmptyChange(change))
+    throw new Stop(change.unmet.length ? cantChange(change.unmet) : PROBLEMS.notAChange);
+
+  const bike = change.bike === 'same' ? from.plan.bike : change.bike;
+  const changed = applyChange(from, change, speedKmh ?? DEFAULT_SPEED_KMH[bike]);
+  return {
+    plan: changed.plan,
+    readBy,
+    changed,
+    ...(change.start
+      ? { place: null, startedFrom: null }
+      : { place: from.place, startedFrom: from.startedFrom }),
+  };
+}
+
+/** The start, or null when the visitor has to pick from several places with that name. */
+async function locate(
+  { plan, readBy, place, startedFrom }: Understood,
+  mapCentre: LonLat | null,
+  parts: PlannerParts,
+  { allowance, emit }: RunContext,
+): Promise<{ place: PlaceMatch; startedFrom: PlannedRide['startedFrom'] } | null> {
+  if (place && startedFrom) return { place, startedFrom };
+  if (!place && plan.place.kind === 'map-area') {
     if (!mapCentre) throw new Stop(PROBLEMS.needPlace);
-    place = { name: 'Map area', label: 'the middle of the map', at: mapCentre };
-  } else {
-    const { name } = plan.place;
+    const at: LonLat = mapCentre;
+    return { place: { name: 'Map area', label: 'the middle of the map', at }, startedFrom: 'map' };
+  }
+  if (plan.place.kind === 'map-area') return { place: place!, startedFrom: 'map' };
+
+  const { name } = plan.place;
+  let match = place;
+  if (!match) {
+    const { geocoder } = parts;
     if (!geocoder) throw new Stop(PROBLEMS.routingDown);
     emit({ type: 'step', step: 'locate', detail: `Finding ${name}` });
     const matches = await parts.saved
@@ -156,53 +215,80 @@ async function run(
       emit({ type: 'choose-place', why: found.why, asked: name, plan, readBy, options: found.options });
       return null;
     }
-    ({ place } = found);
+    match = found.place;
   }
-  let startedFrom: PlannedRide['startedFrom'] = 'map';
-  if (plan.place.kind === 'named') {
-    const names = [place.name, plan.place.name.split(',')[0]!.trim()];
-    const { at } = place;
-    const centre = await parts.saved
-      .centres(`${names.join('|')}|${at.join()}`, () => parts.centres.find(names, at))
-      // The search result is a fair start too, so this isn't worth stopping for.
-      .catch(() => null);
-    startedFrom = centre ? 'town-centre' : 'place-search';
-    if (centre) place = { ...place, at: centre };
-  }
+  const names = [match.name, name.split(',')[0]!.trim()];
+  const { at } = match;
+  const centre = await parts.saved
+    .centres(`${names.join('|')}|${at.join()}`, () => parts.centres.find(names, at))
+    // The search result is a fair start too, so this isn't worth stopping for.
+    .catch(() => null);
+  return {
+    place: centre ? { ...match, at: centre } : match,
+    startedFrom: centre ? 'town-centre' : 'place-search',
+  };
+}
+
+/** Texts about the stops are worth a short wait, and no more. */
+const WAIT_FOR_TEXTS_MS = 6_000;
+
+async function run(
+  request: PlanRequest,
+  parts: PlannerParts,
+  context: RunContext,
+): Promise<PlannedRide | null> {
+  const { assistant, geocoder, routing, config } = parts;
+  const { allowance, emit, signal, onCall } = context;
+  const { message } = request;
+  if (!message) throw new Stop(PROBLEMS.empty);
+  if (message.length > config.LIMIT_MESSAGE_CHARS) throw new Stop(tooLong(config.LIMIT_MESSAGE_CHARS));
+  const calls = { allowance, ...(signal && { signal }), ...(onCall && { onCall }) };
+
+  // 1. Read
+  const understood = await read(request, assistant, emit, calls);
+  if (!understood) return null;
+  const { plan, readBy, changed } = understood;
+  const speedKmh = request.speedKmh ?? DEFAULT_SPEED_KMH[plan.bike];
+  const { distanceM } = plannedDistance(plan, speedKmh);
+  emit({ type: 'read', plan, readBy, targetM: Math.round(changed?.targetM ?? distanceM), speedKmh });
+
+  // 2. Locate
+  const start = await locate(understood, request.mapCentre, parts, context);
+  if (!start) return null;
   signal?.throwIfAborted();
 
-  // 3. Generate
+  // 3 and 4. Find stops, make loops, judge them
   if (!routing) throw new Stop(PROBLEMS.routingDown);
-  const target = { distanceM: distance.distanceM, bike: plan.bike, hills: plan.hills, quiet: plan.quiet };
   const { provider, limitHit } = watched(routing, parts, allowance, emit);
-  const refined = withRoadTypes(provider, parts.roads, place.at, distance.distanceM);
-  emit({ type: 'step', step: 'route', detail: 'Looking at the roads nearby' });
-  const generated = await generateLoops(refined, {
-    start: place.at,
-    target,
-    strategy: 'ring',
+  const ride = await makeRide({
+    request: message,
+    plan,
+    readBy,
+    ...start,
+    speedKmh,
+    changed,
+    routing: provider,
+    roads: parts.roads,
+    places: parts.places,
     maxCalls: config.LIMIT_ROUTES_PER_REQUEST,
+    ...(geocoder && { attribution: [geocoder.attribution] }),
+    onStep: (step, detail) => emit({ type: 'step', step, detail }),
   }).catch((error: unknown) => {
     throw limitHit() ?? error;
   });
   signal?.throwIfAborted();
-
-  // 4. Judge
-  const ride = judgeLoops({
-    generated,
-    request: message,
-    plan,
-    readBy,
-    place,
-    startedFrom,
-    distance,
-    speedKmh,
-    roadTypesKnown: await refined.roadTypesKnown,
-    attribution: [routing.attribution, parts.roads.attribution, ...(geocoder ? [geocoder.attribution] : [])],
-  });
   emit({ type: 'ride', ride });
 
   // 5. Explain
+  if (ride.loops.some((l) => l.stops.some((s) => s.wikidata))) {
+    emit({ type: 'step', step: 'explain', detail: 'Reading about the places on the way' });
+    ride.about = await Promise.race([
+      describeStops(ride.loops, parts.guide),
+      new Promise<PlannedRide['about']>((done) => setTimeout(done, WAIT_FOR_TEXTS_MS, {})),
+    ]);
+    emit({ type: 'about', about: ride.about });
+    signal?.throwIfAborted();
+  }
   if (ride.loops.length && assistant)
     emit({ type: 'step', step: 'explain', detail: 'Writing the comparison' });
   emit({ type: 'explained', explanation: await explain(ride, assistant, calls) });
@@ -248,86 +334,6 @@ function watched(
     },
     limitHit: () => hit,
   };
-}
-
-/** Picks the loops worth offering and keeps the reasons the others weren't. */
-export function judgeLoops(input: {
-  generated: GenerateResult;
-  request: string;
-  plan: RidePlan;
-  readBy: ReadBy;
-  place: PlaceMatch;
-  startedFrom: PlannedRide['startedFrom'];
-  distance: PlannedDistance;
-  speedKmh: number;
-  roadTypesKnown: boolean;
-  attribution: string[];
-}): PlannedRide {
-  const { generated, plan, distance, speedKmh } = input;
-  const { picked, metRequest, tooSimilar } = pickDifferent(generated.candidates);
-  return {
-    request: input.request,
-    plan,
-    readBy: input.readBy,
-    place: input.place,
-    startedFrom: input.startedFrom,
-    targetM: distance.distanceM,
-    speedKmh,
-    metRequest,
-    loops: picked.map((c, i) => toPlannedLoop(c, LETTERS[i]!, speedKmh)),
-    leftOut: generated.candidates
-      .filter((c) => !picked.includes(c))
-      .sort((a, b) => b.verdict.score - a.verdict.score)
-      .map((c) => {
-        const twin = tooSimilar.find((t) => t.loop === c);
-        return {
-          recipe: c.recipe,
-          distanceM: Math.round(c.metrics.distanceM),
-          score: Math.round(c.verdict.score),
-          reasons: twin
-            ? [`${Math.round(twin.shared * 100)}% the same as ${LETTERS[picked.indexOf(twin.to)]}`]
-            : c.verdict.rejected.length
-              ? c.verdict.rejected.map((r) => r.reason)
-              : ['passed, but better loops were found'],
-        };
-      }),
-    routingCalls: generated.calls,
-    notDone: notDone(plan, distance, input.roadTypesKnown),
-    attribution: [...new Set(input.attribution)],
-  };
-}
-
-const STOP_NAMES: Record<RidePlan['stops'][number]['kind'], string> = {
-  cafe: 'a café',
-  pub: 'a pub',
-  viewpoint: 'a viewpoint',
-  historic: 'a historic site',
-  castle: 'a castle',
-  water: 'drinking water',
-  toilets: 'toilets',
-};
-
-/** What was asked for and can't be done, said by code so it is never left out. */
-function notDone(plan: RidePlan, distance: PlannedDistance, roadTypesKnown: boolean): string[] {
-  const out: string[] = [];
-  if (distance.clampedFromM !== null) {
-    out.push(
-      distance.clampedFromM > distance.distanceM
-        ? `That is longer than Lanewise can plan, so these loops aim for its limit of ${MAX_DISTANCE_M / 1_000} km.`
-        : `That is shorter than Lanewise can plan, so these loops aim for its minimum of ${MIN_DISTANCE_M / 1_000} km.`,
-    );
-  }
-  if (plan.stops.length) {
-    const wanted = [...new Set(plan.stops.map((s) => s.name ?? STOP_NAMES[s.kind]))].join(' or ');
-    out.push(`Lanewise can’t look for stops yet, so these loops may not pass ${wanted}.`);
-  }
-  if (plan.avoid.length) {
-    out.push(`Lanewise can’t avoid a named road yet, so check the map for ${plan.avoid.join(' and ')}.`);
-  }
-  if (!roadTypesKnown) {
-    out.push('Road types couldn’t be looked up this time, so some busy roads may have been missed.');
-  }
-  return out;
 }
 
 const NOT_WRITTEN: Partial<Record<AssistantErrorKind, string>> = {

@@ -1,6 +1,7 @@
 /**
- * Stands in for openrouteservice, its place search and Overpass. It answers in their real formats, so
- * the app's own adapters are tested too. The "roads" are straight lines between the points asked for.
+ * Stands in for openrouteservice, its place search, Overpass, Wikidata and Wikipedia. It answers in
+ * their real formats, so the app's own adapters are tested too. The "roads" are straight lines between
+ * the points asked for, and part of every loop is on the A1 unless the request blocks it.
  */
 import { createServer } from 'node:http';
 import type { IncomingMessage } from 'node:http';
@@ -15,7 +16,15 @@ const PLACES: Record<string, { name: string; label: string; at: LonLat }[]> = {
   ],
 };
 
-function route(coordinates: LonLat[]) {
+/** North-east of Testford, where a loop of 30 km can reach it. */
+const CASTLE: LonLat = [-1.45, 52.25];
+
+const overpass = (query: string) =>
+  query.includes('"historic"="castle"')
+    ? [{ type: 'way', id: 77, center: { lat: CASTLE[1], lon: CASTLE[0] }, tags: { historic: 'castle', name: 'Testford Castle', wikidata: 'Q77' } }] // prettier-ignore
+    : [];
+
+function route(coordinates: LonLat[], blocked: boolean) {
   const line: [number, number, number][] = [];
   let ridden = 0;
   coordinates.forEach((to, i) => {
@@ -31,6 +40,14 @@ function route(coordinates: LonLat[]) {
     }
   });
   const end = line.length - 1;
+  const [from, to] = [Math.round(end * 0.5), Math.round(end * 0.55)];
+  const steps = blocked
+    ? [{ name: 'Fake Lane', way_points: [0, end] as const }]
+    : [
+        { name: 'Fake Lane', way_points: [0, from] as const },
+        { name: 'A1', way_points: [from, to] as const },
+        { name: 'Other Lane', way_points: [to, end] as const },
+      ];
   return {
     type: 'FeatureCollection',
     features: [
@@ -40,8 +57,9 @@ function route(coordinates: LonLat[]) {
         properties: {
           ascent: 200,
           summary: { distance: ridden, duration: ridden / 4 },
-          segments: [{ steps: [{ name: 'Fake Lane', way_points: [0, end] }] }],
-          extras: { surface: { values: [[0, end, 3]] }, waytypes: { values: [[0, end, 3]] }, waycategory: { values: [[0, end, 0]] } }, // prettier-ignore
+          segments: [{ steps }],
+          // Way type 1 is a main road, and 3 is a street.
+          extras: { surface: { values: [[0, end, 3]] }, waytypes: { values: steps.map(({ name, way_points: [a, b] }) => [a, b, name === 'A1' ? 1 : 3]) }, waycategory: { values: [[0, end, 0]] } }, // prettier-ignore
         },
       },
     ],
@@ -73,11 +91,16 @@ createServer((request, response) => {
       const { locations } = JSON.parse(body) as { locations: LonLat[] };
       answer = { locations: locations.map((location) => ({ location })) };
     } else if (url.pathname.includes('/directions/')) {
-      answer = route((JSON.parse(body) as { coordinates: LonLat[] }).coordinates);
+      const { coordinates, options } = JSON.parse(body) as { coordinates: LonLat[]; options?: { avoid_polygons?: unknown } }; // prettier-ignore
+      answer = route(coordinates, !!options?.avoid_polygons);
       // Slow enough, and spread out enough, to see the progress.
       await new Promise((resolve) => setTimeout(resolve, 400 + 400 * (asked++ % 3)));
     } else if (url.pathname.startsWith('/overpass')) {
-      answer = { elements: [] };
+      answer = { elements: overpass(new URLSearchParams(body).get('data') ?? '') };
+    } else if (url.pathname.startsWith('/wikimedia/wikidata')) {
+      answer = { entities: { Q77: { descriptions: { en: { value: 'castle in Testshire' } }, sitelinks: { enwiki: { title: 'Testford Castle' } } } } }; // prettier-ignore
+    } else if (url.pathname.startsWith('/wikimedia/wikipedia')) {
+      answer = { type: 'standard', extract: 'Testford Castle is a castle that exists only in tests.', content_urls: { desktop: { page: 'https://en.wikipedia.org/wiki/Testford_Castle' } } }; // prettier-ignore
     }
     response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(answer));
   })();

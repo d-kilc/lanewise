@@ -1,5 +1,8 @@
 import { formatClimb, formatDistance, formatShare } from '../format';
+import type { RideFrom } from '../plan/change';
+import type { RidePlan } from '../plan/plan';
 import type { Letter, PlannedLoop, PlannedRide } from '../plan/result';
+import { KIND_WORDS, STOP_NAMES } from '../plan/words';
 
 /**
  * Everything an explanation may use, already written out as text. What isn't here can't be said:
@@ -16,6 +19,8 @@ export interface RideFacts {
   };
   /** False when these are only the closest loops found. */
   metRequest: boolean;
+  /** What a change was made to. Null for a first request. */
+  changed: { wanted: string[]; before: { distance: string; climbing: string; quietRoads: string } } | null;
   /** Parts of the request the app couldn't do, such as a stop. The rider is told these separately. */
   couldNotDo: string[];
   loops: LoopFacts[];
@@ -31,6 +36,9 @@ export interface LoopFacts {
   longestBusyStretch: string | null;
   biggerRoadsUsed: string[];
   probablyUnpaved: string;
+  stops: { name: string; kind: string; askedFor: boolean; at: string; about: string | null }[];
+  /** The loop they had, with the change made. False for a different loop. */
+  yourLoopChanged: boolean;
   /** Titles this loop holds among those offered, such as "quietest". Worked out by code. */
   standsOutAs: Title[];
   notAsAsked: string[];
@@ -49,6 +57,14 @@ export function rideFacts(ride: PlannedRide): RideFacts {
       quietRoads: ride.plan.quiet,
     },
     metRequest: ride.metRequest,
+    changed: ride.change && {
+      wanted: ride.change.asked,
+      before: {
+        distance: formatDistance(ride.change.before.distanceM, 'km'),
+        climbing: formatClimb(ride.change.before.ascentM, 'km'),
+        quietRoads: formatShare(ride.change.before.quietShare),
+      },
+    },
     couldNotDo: ride.notDone,
     loops: ride.loops.map((loop) => ({
       letter: loop.letter,
@@ -68,8 +84,54 @@ export function rideFacts(ride: PlannedRide): RideFacts {
       longestBusyStretch: loop.longestBusy && describeBusy(loop.longestBusy),
       biggerRoadsUsed: loop.biggerRoads.map((r) => `${r.name} for ${formatDistance(r.metres, 'km')}`),
       probablyUnpaved: formatShare(loop.likelyUnpavedShare),
+      stops: loop.stops
+        .filter((s) => s.asked || s.name)
+        .map((s) => ({
+          name: s.name ?? STOP_NAMES[s.kind],
+          kind: KIND_WORDS[s.kind],
+          askedFor: s.asked,
+          at: formatDistance(s.atM, 'km'),
+          about: ride.about[s.id]?.text ?? null,
+        })),
+      yourLoopChanged: loop.own,
       standsOutAs: titles.get(loop.letter) ?? [],
       notAsAsked: loop.misses,
+    })),
+  };
+}
+
+/** What Claude needs to understand "avoid that main road": the ride as it is, and nothing older. */
+export interface ChangeFacts {
+  selected: Letter;
+  plan: Omit<RidePlan, 'unmet' | 'assumptions' | 'avoid' | 'place'>;
+  avoiding: string[];
+  loops: {
+    letter: Letter;
+    distance: string;
+    climbing: string;
+    quietRoads: string;
+    stops: string[];
+    roads: { name: string; for: string; bigger: boolean }[];
+  }[];
+}
+
+export function changeFacts(from: RideFrom): ChangeFacts {
+  const { length, bike, hills, quiet, towards, stops } = from.plan;
+  return {
+    selected: from.selected,
+    plan: { length, bike, hills, quiet, towards, stops },
+    avoiding: from.avoiding.map((a) => a.name),
+    loops: from.loops.map((loop) => ({
+      letter: loop.letter,
+      distance: formatDistance(loop.distanceM, 'km'),
+      climbing: formatClimb(loop.ascentM, 'km'),
+      quietRoads: formatShare(loop.quietShare),
+      stops: loop.stops.map((s) => (s.name ? `${s.name} (${KIND_WORDS[s.kind]})` : KIND_WORDS[s.kind])),
+      roads: loop.roads.map((r) => ({
+        name: r.name,
+        for: formatDistance(r.metres, 'km'),
+        bigger: r.bigger,
+      })),
     })),
   };
 }

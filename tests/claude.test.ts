@@ -5,6 +5,7 @@ import type { CallRecord } from '../src/assistant/types';
 import { LimitConfig } from '../src/limits/config';
 import { createLimits } from '../src/limits/limits';
 import { createMemoryStore } from '../src/limits/memory-store';
+import { NO_CHANGE } from '../src/plan/from';
 import type { LimitStore } from '../src/limits/store';
 
 const PLAN = {
@@ -13,8 +14,10 @@ const PLAN = {
   bike: 'hybrid',
   hills: 'any',
   quiet: true,
+  towards: 'any',
   stops: [],
   avoid: [],
+  unmet: [],
   assumptions: [],
 };
 
@@ -147,6 +150,44 @@ describe('Claude', () => {
     const { claude, context, sent } = setUp([], { LIMIT_CLAUDE_USD_PER_DAY: '0.01' });
     await expect(claude.interpret('A ride', context)).rejects.toMatchObject({ kind: 'claude-budget' });
     expect(sent).toHaveLength(0);
+  });
+});
+
+describe('Claude reading a change', () => {
+  const ride = { plan: PLAN, selected: 'A', avoiding: [], loops: [] } as never;
+
+  it('sends the plan and a summary of the ride, and never earlier messages', async () => {
+    const change = { ...NO_CHANGE, hills: 'flatter' };
+    const { claude, context, sent, records } = setUp([
+      answer(JSON.stringify({ kind: 'change', change, newRide: null })),
+    ]);
+    await expect(claude.change('flatter', ride, context)).resolves.toEqual({ kind: 'change', change });
+    const { messages } = sent[0]!.body as { messages: { role: string; content: string }[] };
+    expect(messages).toHaveLength(1);
+    expect(messages[0]!.content).toContain('"flatter"');
+    expect(messages[0]!.content).toContain('Bath, England');
+    expect(records).toMatchObject([{ purpose: 'change', outcome: 'ok' }]);
+  });
+
+  it('can say it is a new ride, or not a change', async () => {
+    const { claude, context } = setUp([
+      answer(JSON.stringify({ kind: 'new-ride', change: null, newRide: PLAN })),
+      answer(JSON.stringify({ kind: 'not-a-change', change: null, newRide: null })),
+    ]);
+    await expect(claude.change('40 km from Bath', ride, context)).resolves.toMatchObject({
+      kind: 'new-ride',
+    });
+    await expect(claude.change('hello', ride, context)).resolves.toEqual({ kind: 'not-a-change' });
+  });
+
+  it('turns down an answer outside the rules', async () => {
+    const wrong = {
+      kind: 'change',
+      newRide: null,
+      change: { ...NO_CHANGE, length: { kind: 'shorter', by: '5 km' } },
+    };
+    const { claude, context } = setUp([answer(JSON.stringify(wrong)), answer(JSON.stringify(wrong))]);
+    await expect(claude.change('shorter', ride, context)).rejects.toMatchObject({ kind: 'bad-output' });
   });
 });
 

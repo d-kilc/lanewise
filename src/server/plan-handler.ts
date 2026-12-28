@@ -9,7 +9,8 @@ import type { PlannerParts } from '../plan/run';
 import { logFailure, logRequest } from './log';
 import { visitorId } from './visitor';
 
-const MAX_BODY_BYTES = 20_000;
+/** Changing a ride sends back the loops it starts from. */
+const MAX_BODY_BYTES = 60_000;
 
 export interface HandlerParts extends PlannerParts {
   limits: Limits;
@@ -39,14 +40,14 @@ export async function handlePlan(request: Request, parts: HandlerParts): Promise
   const left = new AbortController();
   const signal = AbortSignal.any([request.signal, left.signal]);
   let problem: Problem | null = null;
-  let choosing = false;
+  let choosing: string | null = null;
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       const encoder = new TextEncoder();
       const emit = (event: PlanEvent) => {
         if (event.type === 'problem') problem = event.problem;
-        if (event.type === 'choose-place') choosing = true;
+        if (event.type === 'choose-place' || event.type === 'choose-road') choosing = event.type;
         if (!signal.aborted) controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
       };
       const ride = await runPlan(parsed.data, parts, {
@@ -67,9 +68,7 @@ export async function handlePlan(request: Request, parts: HandlerParts): Promise
               : ride.metRequest
                 ? 'offered'
                 : 'near-miss'
-            : choosing
-              ? 'choose-place'
-              : (problem?.limit ?? problem?.kind ?? 'failed'),
+            : (choosing ?? problem?.limit ?? problem?.kind ?? 'failed'),
         ms: Date.now() - started,
         loops: ride?.loops.length ?? 0,
         routingCalls: ride?.routingCalls ?? 0,

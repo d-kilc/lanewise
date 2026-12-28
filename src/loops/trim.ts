@@ -55,6 +55,9 @@ export function trimDetours(input: Route, options: TrimOptions = {}): TrimResult
   return { route, trims };
 }
 
+/** A castle can stand this far back from the nearest road. */
+export const REACHED_M = 300;
+
 interface Cut {
   /** The same junction, on the way out and on the way back. */
   from: number;
@@ -101,7 +104,7 @@ function findLargestDetour(route: Route, keep: LonLat[]): { cut: Cut | null; len
       const inside = nearest(outer.a, outer.b + 1);
       const outside = Math.min(nearest(0, outer.a), nearest(outer.b + 1, points.length - 1));
       // Fine to cut only if the rest of the ride gets just as close to the stop.
-      return inside <= 100 && outside > inside + 20;
+      return inside <= REACHED_M && outside > inside + 20;
     });
     if (visitsKept) continue;
     best = { from: outer.a, to: outer.b + 1, atM: along[outer.a]!, lengthM };

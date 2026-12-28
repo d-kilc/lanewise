@@ -1,12 +1,13 @@
 import { z } from 'zod';
-import { destination, headingDifference, headingXY, makeProjection, pointToSegmentM } from '../geo/geometry';
+import { distanceM, headingDifference, headingXY, makeProjection, pointToSegmentM } from '../geo/geometry';
 import type { LonLat, XY } from '../geo/geometry';
-import type { FetchLike, RoadClass, Route, RouteEdge } from '../routing/types';
+import { askOverpass, boxAround } from '../overpass';
+import type { OverpassOptions } from '../overpass';
+import type { RoadClass, Route, RouteEdge } from '../routing/types';
+import { sameRoad } from './names';
 import type { RoadIndex, RoadSource } from './types';
 
-const Response = z.object({
-  // Overpass answers 200 even when it gives up halfway, and says so here.
-  remark: z.string().optional(),
+const Ways = z.object({
   elements: z.array(
     z.object({
       tags: z.record(z.string(), z.string()),
@@ -14,7 +15,7 @@ const Response = z.object({
     }),
   ),
 });
-type Way = z.infer<typeof Response>['elements'][number];
+type Way = z.infer<typeof Ways>['elements'][number];
 
 const CLASS: Record<string, RoadClass> = {
   trunk: 'main',
@@ -22,6 +23,10 @@ const CLASS: Record<string, RoadClass> = {
   secondary: 'secondary',
   tertiary: 'tertiary',
 };
+
+/** Between blocks on a road to avoid. Close enough to stop a route following it, and still cross it. */
+export const BLOCK_EVERY_M = 300;
+export const BLOCK_RADIUS_M = 12;
 
 const CELL_M = 200;
 /** Engine geometry comes from the same map, so a matching road is almost exactly underneath. */
@@ -91,6 +96,27 @@ export function indexRoads(ways: Way[], centre: LonLat, reachM: number): RoadInd
   const inArea = (p: XY) => Math.abs(p.x) <= reachM && Math.abs(p.y) <= reachM;
 
   return {
+    named(name) {
+      const spots: LonLat[] = [];
+      for (const { tags, geometry } of ways) {
+        const names = [tags['name'], tags['ref']].filter((n) => n !== undefined);
+        if (!names.some((n) => sameRoad(n, name))) continue;
+        let since = Infinity;
+        for (let i = 1; i < geometry.length; i++) {
+          const [a, b] = [geometry[i - 1]!, geometry[i]!];
+          const length = distanceM([a.lon, a.lat], [b.lon, b.lat]);
+          since += length;
+          // Any point of a road can be a junction, so a block goes between two of them, and the ride
+          // can still cross.
+          if (since < BLOCK_EVERY_M || length < 4 * BLOCK_RADIUS_M) continue;
+          const at: LonLat = [(a.lon + b.lon) / 2, (a.lat + b.lat) / 2];
+          // The two sides of a dual carriageway need only one.
+          if (spots.every((s) => distanceM(s, at) > BLOCK_EVERY_M * 0.6)) spots.push(at);
+          since = 0;
+        }
+      }
+      return spots.sort((a, b) => distanceM(centre, a) - distanceM(centre, b));
+    },
     refine(route: Route): Route {
       const points = route.points.map((p) => project([p.lon, p.lat]));
       const edges = route.edges.map((edge, i): RouteEdge => {
@@ -107,33 +133,12 @@ export function indexRoads(ways: Way[], centre: LonLat, reachM: number): RoadInd
   };
 }
 
-export function createOverpassRoads(options: { baseUrl?: string; fetch?: FetchLike } = {}): RoadSource {
-  const baseUrl = options.baseUrl ?? 'https://overpass-api.de/api/interpreter';
-  const doFetch: FetchLike = options.fetch ?? fetch;
+export function createOverpassRoads(options: OverpassOptions = {}): RoadSource {
   return {
     attribution: '© OpenStreetMap contributors',
     async around(centre, reachM) {
-      // Rounded outwards to about 1 km, so nearby requests can share a saved answer.
-      const edge = (bearing: number, axis: 0 | 1, round: (n: number) => number) =>
-        (round(destination(centre, bearing, reachM)[axis] * 100) / 100).toFixed(2);
-      const box = [
-        edge(180, 1, Math.floor),
-        edge(270, 0, Math.floor),
-        edge(0, 1, Math.ceil),
-        edge(90, 0, Math.ceil),
-      ];
-      const query = `[out:json][timeout:15];way["highway"~"^(trunk|primary|secondary|tertiary)(_link)?$"](${box.join(',')});out tags geom qt;`;
-      const response = await doFetch(baseUrl, {
-        method: 'POST',
-        headers: { 'User-Agent': 'lanewise/0.1' },
-        body: new URLSearchParams({ data: query }),
-        signal: AbortSignal.timeout(18_000),
-      });
-      if (!response.ok) throw new Error(`Overpass answered ${response.status}`);
-      const parsed = Response.parse(await response.json());
-      // Half an answer would make missing main roads look like quiet lanes.
-      if (parsed.remark) throw new Error(`Overpass gave up: ${parsed.remark.slice(0, 120)}`);
-      return indexRoads(parsed.elements, centre, reachM);
+      const query = `[out:json][timeout:15];way["highway"~"^(trunk|primary|secondary|tertiary)(_link)?$"](${boxAround(centre, reachM)});out tags geom qt;`;
+      return indexRoads(Ways.parse(await askOverpass(query, 18_000, options)).elements, centre, reachM);
     },
   };
 }

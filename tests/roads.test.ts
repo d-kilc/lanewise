@@ -63,7 +63,7 @@ describe('filling in road types', () => {
     );
     const result = await provider.through({ bike: 'hybrid', hills: 'any', waypoints: [START, START] });
     expect(result.route).toBe(route);
-    expect(await provider.roadTypesKnown).toBe(false);
+    expect(await provider.index).toBeNull();
   });
 });
 

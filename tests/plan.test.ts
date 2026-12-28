@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { plannedDistance, ridingMinutes, RidePlan } from '../src/plan/plan';
+import { plannedDistance, ridingMinutes } from '../src/plan/length';
+import { RidePlan } from '../src/plan/plan';
 
 const plan: RidePlan = {
   place: { kind: 'named', name: 'Bath' },
@@ -8,7 +9,9 @@ const plan: RidePlan = {
   hills: 'flat',
   quiet: true,
   stops: [{ kind: 'cafe', where: 'halfway', name: null }],
+  towards: 'any',
   avoid: [],
+  unmet: [],
   assumptions: ['Hybrid bike'],
 };
 

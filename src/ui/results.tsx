@@ -3,12 +3,16 @@
 import { useId } from 'react';
 import { convertUnits, formatClimb, formatDistance, formatMinutes, formatShare } from '../format';
 import type { Units } from '../format';
-import { ridingMinutes } from '../plan/plan';
+import { ridingMinutes } from '../plan/length';
 import type { RidePlan } from '../plan/plan';
 import type { Letter, PlannedLoop } from '../plan/result';
+import { STOP_NAMES } from '../plan/words';
+import { shortRoad } from '../roads/names';
 import type { Surface } from '../routing/types';
+import { Changed } from './changed';
 import { Jersey, LineSample, PATTERNS } from './jersey';
 import styles from './results.module.css';
+import { StopList } from './stops';
 import type { Shown } from './use-planner';
 
 export function Results({
@@ -19,6 +23,9 @@ export function Results({
   onReplan,
   selected,
   onSelect,
+  onUndo,
+  onAvoid,
+  actions,
   children,
 }: {
   shown: Shown;
@@ -28,25 +35,35 @@ export function Results({
   onReplan: () => void;
   selected: Letter | null;
   onSelect: (letter: Letter) => void;
+  onUndo: () => void;
+  onAvoid: (road: string) => void;
+  /** Download and save, for the selected loop. */
+  actions: React.ReactNode;
   /** The climb profile, on a phone. */
   children?: React.ReactNode;
 }) {
-  const { ride, explanation, example } = shown;
+  const { ride, explanation, example, trail, before, saved } = shown;
   const loop = ride.loops.find((l) => l.letter === selected);
   const note = loop && explanation?.notes[loop.letter];
 
   return (
     <section className={styles.results} aria-label="Results">
       <header>
-        <h2 className={styles.asked}>
-          {example ? 'Example: ' : ''}
-          {ride.request}
-        </h2>
+        <h2 className={styles.asked}>{saved ? saved.name : `${example ? 'Example: ' : ''}${trail[0]}`}</h2>
+        {trail.length > 1 && (
+          <ol className={styles.trail} aria-label="Changes so far">
+            {trail.slice(1).map((change, i) => (
+              <li key={`${i}-${change}`}>{change}</li>
+            ))}
+          </ol>
+        )}
         <p className={styles.read}>
           {describePlan(ride.plan)}, about {formatDistance(ride.targetM, units, 0)} from {ride.place.name}.{' '}
           {ride.plan.assumptions.map((a) => convertUnits(a, units)).join(' ')}
         </p>
       </header>
+
+      {loop && before && <Changed {...{ loop, units, onUndo }} shown={{ ...shown, before }} />}
 
       <div
         className={styles.summary}
@@ -56,7 +73,9 @@ export function Results({
         {ride.notDone.map((text) => (
           <p key={text}>{convertUnits(text, units)}</p>
         ))}
-        <p>{explanation ? convertUnits(explanation.summary, units) : 'Writing the comparison…'}</p>
+        {explanation?.summary !== '' && (
+          <p>{explanation ? convertUnits(explanation.summary, units) : 'Writing the comparison…'}</p>
+        )}
         {ride.loops.length === 0 && noneReasons(shown, units).map((text) => <p key={text}>{text}</p>)}
       </div>
 
@@ -79,7 +98,9 @@ export function Results({
             Loop {loop.letter} <LineSample letter={loop.letter} />
           </h3>
           {note && <p>{convertUnits(note, units)}</p>}
+          {actions}
           {children}
+          <StopList {...{ loop, units }} about={ride.about} />
           <Breakdown
             title="Roads"
             note="Estimated from the type of road, not from measured traffic."
@@ -92,10 +113,21 @@ export function Results({
           />
           <Breakdown title="Surface" parts={surfaceParts(loop)} />
           {loop.biggerRoads.length > 0 && (
-            <p className={styles.bigger}>
-              <strong>Bigger roads used:</strong>{' '}
-              {loop.biggerRoads.map((r) => `${r.name} (${formatDistance(r.metres, units)})`).join(', ')}
-            </p>
+            <section className={styles.bigger}>
+              <h4>Bigger roads used</h4>
+              <ul>
+                {loop.biggerRoads.map((road) => (
+                  <li key={road.name}>
+                    <span>
+                      {road.name} <span>{formatDistance(road.metres, units)}</span>
+                    </span>
+                    <button type="button" onClick={() => onAvoid(road.name)}>
+                      Avoid<span className="visually-hidden"> {shortRoad(road.name)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
         </section>
       )}
@@ -115,6 +147,9 @@ function describePlan(plan: RidePlan): string {
     BIKES[plan.bike],
     plan.hills === 'flat' ? 'as flat as possible' : plan.hills === 'hilly' ? 'hilly' : null,
     plan.quiet ? 'quiet roads' : null,
+    ...plan.stops.map((s) => `past ${s.name ?? STOP_NAMES[s.kind]}`),
+    plan.towards === 'any' ? null : `towards the ${plan.towards}`,
+    plan.avoid.length ? `avoiding ${plan.avoid.map(shortRoad).join(' and ')}` : null,
   ];
   return wants.filter(Boolean).join(', ');
 }

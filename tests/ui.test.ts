@@ -4,8 +4,9 @@ import type { LonLat } from '../src/geo/geometry';
 import type { SavedExample } from '../src/examples/list';
 import type { PlanEvent } from '../src/plan/result';
 import { distanceTicks, heightAt, heightScale, indexAt, measure, positionAt, slopeAt, stretchesOf, valueAt } from '../src/ui/along'; // prettier-ignore
+import { toSavedRide } from '../src/saved/types';
 import { readEvents } from '../src/ui/stream';
-import { plannerReducer } from '../src/ui/use-planner';
+import { exampleShown, plannerReducer } from '../src/ui/use-planner';
 import type { PlannerState } from '../src/ui/use-planner';
 
 describe('drawing a loop', () => {
@@ -82,7 +83,8 @@ describe('the screen', () => {
   const saved = readFileSync(new URL('../public/examples/bath.json', import.meta.url), 'utf8');
   const { ride, explanation } = JSON.parse(saved) as SavedExample;
   const start: PlannerState = {
-    shown: { ride, explanation, example: 'bath' },
+    shown: exampleShown('bath', { ride, explanation }, 0),
+    past: [],
     planning: null,
     problem: null,
     choice: null,
@@ -108,5 +110,53 @@ describe('the screen', () => {
       problem: { kind: 'not-a-ride' },
       shown: { example: 'bath' },
     });
+  });
+
+  const [a, b] = ride.loops as [(typeof ride.loops)[0], (typeof ride.loops)[0]];
+  const changedFrom = (letter: 'A' | 'B') => ({
+    ...ride,
+    request: 'shorter',
+    change: { asked: ['shorter'], from: letter, before: { distanceM: 1, ascentM: 1, quietShare: 1 } },
+  });
+
+  it('remembers what a change came from, and can go back', () => {
+    // A was selected, but the words were about B.
+    const changed = run(
+      { type: 'start', request: 'loop B, shorter', changing: a },
+      event({ type: 'ride', ride: changedFrom('B') }),
+    );
+    expect(changed.shown).toMatchObject({ before: { letter: 'B' }, trail: [ride.request, 'shorter'] });
+    const back = plannerReducer(changed, { type: 'undo' });
+    expect(back.shown).toMatchObject({ example: 'bath', selected: 'B', before: null });
+    expect(back.past).toEqual([]);
+    expect(plannerReducer(back, { type: 'undo' })).toBe(back);
+  });
+
+  it('goes back through several changes, and starts afresh with a new ride', () => {
+    const change = [
+      { type: 'start', request: 'shorter', changing: b } as const,
+      event({ type: 'ride', ride: changedFrom('A') }),
+    ];
+    const twice = run(...change, ...change);
+    expect(twice.shown!.trail).toHaveLength(3);
+    expect(plannerReducer(twice, { type: 'undo' }).shown!.trail).toHaveLength(2);
+    const fresh = plannerReducer(plannerReducer(twice, { type: 'start', request: 'c' }), event({ type: 'ride', ride })); // prettier-ignore
+    expect(fresh).toMatchObject({ past: [], shown: { before: null, trail: [ride.request] } });
+  });
+
+  it('adds late texts without counting them as another ride', () => {
+    const next = run(event({ type: 'ride', ride }));
+    const about = { 'node/1': { text: 'x', source: 'Wikidata', url: 'https://www.wikidata.org/wiki/Q1' } } as const; // prettier-ignore
+    const told = plannerReducer(next, event({ type: 'about', about }));
+    expect(told.shown).toMatchObject({ key: next.shown!.key, ride: { about } });
+    expect(told.shown!.ride.loops).toBe(next.shown!.ride.loops);
+  });
+
+  it('opens a saved ride, which can be changed further', () => {
+    const saved = toSavedRide(ride, 'B', { id: '1', now: new Date(), name: 'Sunday', trail: ['x', 'y'], note: 'Quiet.' }); // prettier-ignore
+    const opened = run({ type: 'open', saved });
+    expect(opened.shown).toMatchObject({ saved: { id: '1', name: 'Sunday' }, selected: 'B', trail: ['x', 'y'], explanation: { notes: { B: 'Quiet.' } } }); // prettier-ignore
+    const changed = plannerReducer(opened, event({ type: 'ride', ride: changedFrom('B') }));
+    expect(changed.shown).toMatchObject({ saved: null, before: { letter: 'B' }, trail: ['x', 'y', 'shorter'] }); // prettier-ignore
   });
 });

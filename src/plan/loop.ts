@@ -1,19 +1,25 @@
-import { distanceM } from '../geo/geometry';
+import { compass, distanceM } from '../geo/geometry';
 import type { LonLat } from '../geo/geometry';
 import type { Candidate } from '../loops/generate';
-import { compass } from '../loops/generate';
 import { calmOf, distancesAlong } from '../loops/metrics';
 import type { Calm } from '../loops/metrics';
 import type { RouteEdge, Surface } from '../routing/types';
-import { ridingMinutes } from './plan';
+import type { Place } from '../places/types';
+import { ridingMinutes } from './length';
 import type { Letter, PlannedLoop, Runs } from './result';
+import { stopsOn } from './stops';
 
 /** Shorter uses of a bigger road are mostly junctions and crossings. */
 const WORTH_NAMING_M = 300;
 const WORTH_WARNING_M = 200;
 
 /** A candidate loop as the browser needs it: rounded, compressed and with its facts worked out. */
-export function toPlannedLoop(candidate: Candidate, letter: Letter, speedKmh: number): PlannedLoop {
+export function toPlannedLoop(
+  candidate: Candidate,
+  letter: Letter,
+  speedKmh: number,
+  places: Place[] = [],
+): PlannedLoop {
   const { route, metrics: m, verdict } = candidate;
   const along = distancesAlong(route.points);
   const share = (metres: number) => (m.distanceM === 0 ? 0 : metres / m.distanceM);
@@ -23,12 +29,14 @@ export function toPlannedLoop(candidate: Candidate, letter: Letter, speedKmh: nu
   const longest = m.busyStretches
     .filter((s) => s.toM - s.fromM >= WORTH_WARNING_M)
     .sort((a, b) => b.toM - b.fromM - (a.toM - a.fromM))[0];
+  const line = route.points.map((p): LonLat => [round(p.lon, 5), round(p.lat, 5)]);
   return {
     letter,
-    line: route.points.map((p) => [round(p.lon, 5), round(p.lat, 5)]),
+    line,
     heights: route.points.map((p) => (p.ele === null ? null : round(p.ele, 1))),
     calm: toRuns<Calm>(route.edges.map(calmOf)),
     surface: toRuns<Surface>(route.edges.map((e) => e.surface)),
+    names: toRuns(route.edges.map((e) => e.name)),
     distanceM: Math.round(m.distanceM),
     ascentM: Math.round(m.ascentM),
     minutes: ridingMinutes(m.distanceM, speedKmh),
@@ -46,7 +54,9 @@ export function toPlannedLoop(candidate: Candidate, letter: Letter, speedKmh: nu
     biggerRoads: roadsUsed(route.edges, along)
       .filter((r) => r.metres >= WORTH_NAMING_M)
       .slice(0, 3),
-    towards: direction(route.points.map((p) => [p.lon, p.lat])),
+    towards: direction(line),
+    stops: stopsOn(line, candidate.design?.visits ?? [], places),
+    own: candidate.design?.own ?? false,
     score: Math.round(verdict.score),
     penalties: verdict.penalties
       .filter((p) => p.points >= 0.5)
