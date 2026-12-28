@@ -243,7 +243,7 @@ A failed check, a refusal, cut-off text or a timeout all lead to the same result
 
 **Refusals aren't passed to another model.** The API can retry a refused request on a second model by itself. That is left off, because those extra calls would get around the limit on calls per request.
 
-**The model** is Claude Haiku 5.5. `CLAUDE_MODEL` can set another, such as Opus 5.6, which requires Anthropic to keep requests for 30 days. The comparisons in the four saved examples were written by Opus. [Evaluation](#evaluation) shows what the choice costs in quality.
+**The model** is Claude Haiku 5.5. `CLAUDE_MODEL` can set another, such as Opus 5.6, which requires Anthropic to keep requests for 30 days. Raise `LIMIT_CLAUDE_USD_PER_DAY` along with it, because $0.50 covers only about 16 Opus requests a day. The comparisons in the four saved examples were written by Opus. [Evaluation](#evaluation) shows what the choice costs in quality.
 
 ## How a loop is made
 
@@ -347,7 +347,7 @@ Each request spends real money, so every limit is checked on the server before t
 | Message length                  | 500 characters                                              |
 | Requests per visitor            | 5 a minute, 20 a day                                        |
 | Claude calls per request        | 2, plus 1 retry                                             |
-| Claude budget for the whole app | $2 a day                                                    |
+| Claude budget for the whole app | $0.50 a day                                                 |
 | Routing calls per request       | 6                                                           |
 | Routing calls for the whole app | 1,600 a day and 32 a minute, which is 80% of the free quota |
 
@@ -476,7 +476,7 @@ Without a database, a visitor secret or a Claude key, the live app shows its exa
 | Vercel, Hobby plan            | Free                   | The site can be paused until the owner resumes it. This plan isn't charged for extra use |
 | Upstash, Free plan            | Free                   | Planning stops if the limits can't be checked                                            |
 | openrouteservice and map data | Free                   | The app stops at 80% of the daily quota                                                  |
-| Claude                        | About $0.001 a request | The app stops at $2 a day, and a monthly limit in the Claude Console sits behind that    |
+| Claude                        | About $0.001 a request | The app stops at $0.50 a day, and a monthly limit in the Claude Console sits behind that |
 
 So Claude is the only running cost. The example rides use none of it.
 

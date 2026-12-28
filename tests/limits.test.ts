@@ -31,7 +31,7 @@ describe('settings', () => {
       LIMIT_VISITOR_PER_DAY: 20,
       LIMIT_CLAUDE_CALLS_PER_REQUEST: 2,
       LIMIT_CLAUDE_RETRIES_PER_REQUEST: 1,
-      LIMIT_CLAUDE_USD_PER_DAY: 2,
+      LIMIT_CLAUDE_USD_PER_DAY: 0.5,
       LIMIT_ROUTES_PER_REQUEST: 6,
       LIMIT_ROUTES_PER_DAY: 1_600,
       LIMIT_ROUTES_PER_MINUTE: 32,
@@ -69,8 +69,8 @@ describe('Claude budget', () => {
   const spend = (limits: Limits, usd: number) => outcome(limits.allowance().reserveClaude(usdToMicros(usd)));
 
   it('cannot be exceeded by simultaneous requests', async () => {
-    const limits = limitsWith();
     // 100 requests at once, each of which might cost 5 cents, against a $2 budget.
+    const limits = limitsWith({ LIMIT_CLAUDE_USD_PER_DAY: '2' });
     const tries = Array.from({ length: 100 }, () => spend(limits, 0.05));
     expect(await count(tries, 'ok')).toBe(40);
     expect(await spend(limits, 0.05)).toBe('claude-budget');

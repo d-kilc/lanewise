@@ -12,7 +12,7 @@ export const LimitConfig = z.object({
   LIMIT_VISITOR_PER_DAY: count(20),
   LIMIT_CLAUDE_CALLS_PER_REQUEST: count(2),
   LIMIT_CLAUDE_RETRIES_PER_REQUEST: z.coerce.number().int().min(0).default(1),
-  LIMIT_CLAUDE_USD_PER_DAY: z.coerce.number().positive().default(2),
+  LIMIT_CLAUDE_USD_PER_DAY: z.coerce.number().positive().default(0.5),
   LIMIT_ROUTES_PER_REQUEST: count(6),
   // openrouteservice's free plan allows 2,000 routes and lookups a day, and 3,000 place searches.
   // These are 80% of that. https://account.heigit.org/info/plans
