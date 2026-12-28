@@ -9,7 +9,7 @@ Never paste keys into a chat or commit them. They go in `.env.local`, which Git 
 - [x] **Vercel account**
 - [x] **Put it online**, at [lanewise-eta.vercel.app](https://lanewise-eta.vercel.app)
 - [x] **Monthly spend limit**, set under [Spend limits](https://platform.claude.com/spending/spend-limits) in the Claude Console
-- [ ] **Choose the Claude model.** The README compares Opus and Haiku under "Evaluation". Opus is the default. To switch, set `CLAUDE_MODEL`.
+- [x] **Claude model:** Haiku 5.5, chosen for its cost. To switch, set `CLAUDE_MODEL`.
 - [ ] **Decide on map data.** The free server is often too busy. A private copy of the world map would cost a few dollars a month.
 - [ ] **Try a GPX file.** Download one from the app and open it in Komoot, Garmin Connect or your bike computer.
 - [ ] **A public contact (optional).** Wikipedia and the map data server ask apps to say who runs them. If you're happy to share an address or web page with them, save it as `CONTACT`. Until then the app only gives a generic name.

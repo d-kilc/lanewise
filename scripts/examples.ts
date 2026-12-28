@@ -65,6 +65,7 @@ const guide = createWikimediaGuide({ fetch: mapFetch });
 
 const claudeKey = process.env.ANTHROPIC_API_KEY?.trim();
 if (process.argv.includes('--claude') && !claudeKey) throw new Error('Add ANTHROPIC_API_KEY to .env.local');
+// Everyone sees the examples and they are rarely rebuilt, so they get a stronger model than the app's own.
 const claude = process.argv.includes('--claude') ? createClaude({ apiKey: claudeKey!, model: 'claude-opus-5-6' }) : null; // prettier-ignore
 const limits = createLimits(createMemoryStore(), { ...readLimitConfig({}), LIMIT_CLAUDE_USD_PER_DAY: 1 });
 let spent = 0;

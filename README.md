@@ -243,7 +243,7 @@ A failed check, a refusal, cut-off text or a timeout all lead to the same result
 
 **Refusals aren't passed to another model.** The API can retry a refused request on a second model by itself. That is left off, because those extra calls would get around the limit on calls per request.
 
-**The model** is set with `CLAUDE_MODEL` and defaults to Claude Opus 5.6, which requires Anthropic to keep requests for 30 days.
+**The model** is Claude Haiku 5.5. `CLAUDE_MODEL` can set another, such as Opus 5.6, which requires Anthropic to keep requests for 30 days. The comparisons in the four saved examples were written by Opus. [Evaluation](#evaluation) shows what the choice costs in quality.
 
 ## How a loop is made
 
@@ -471,12 +471,12 @@ Without a database, a visitor secret or a Claude key, the live app shows its exa
 
 ### What it costs to run
 
-| Service                       | Cost                  | At its limit                                                                             |
-| ----------------------------- | --------------------- | ---------------------------------------------------------------------------------------- |
-| Vercel, Hobby plan            | Free                  | The site can be paused until the owner resumes it. This plan isn't charged for extra use |
-| Upstash, Free plan            | Free                  | Planning stops if the limits can't be checked                                            |
-| openrouteservice and map data | Free                  | The app stops at 80% of the daily quota                                                  |
-| Claude                        | About $0.03 a request | The app stops at $2 a day, and a monthly limit in the Claude Console sits behind that    |
+| Service                       | Cost                   | At its limit                                                                             |
+| ----------------------------- | ---------------------- | ---------------------------------------------------------------------------------------- |
+| Vercel, Hobby plan            | Free                   | The site can be paused until the owner resumes it. This plan isn't charged for extra use |
+| Upstash, Free plan            | Free                   | Planning stops if the limits can't be checked                                            |
+| openrouteservice and map data | Free                   | The app stops at 80% of the daily quota                                                  |
+| Claude                        | About $0.001 a request | The app stops at $2 a day, and a monthly limit in the Claude Console sits behind that    |
 
 So Claude is the only running cost. The example rides use none of it.
 
@@ -507,6 +507,8 @@ Each one runs through the same code as a visitor's request, on real roads, and i
 - **Loops:** how far they are from the distance asked for, and whether they pass the stops asked for.
 - **Invented facts:** how many of Claude's texts the fact check turned down. Every text is also saved in a report for a person to read, because the check can't prove that a text is right.
 - **Speed and cost** of each call.
+
+The app uses Haiku. It is a demonstration, and Haiku costs about a fortieth of what Opus does while understanding nearly as much. It writes wrong comparisons more often, and the fact check is there to stop them.
 
 Results from 28 December 2026. The keyword reader is the free stand-in for development, and the mark Claude has to beat.
 
