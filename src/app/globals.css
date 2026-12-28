@@ -1,15 +1,72 @@
 :root {
   color-scheme: light;
-  font-family: system-ui, sans-serif;
-  line-height: 1.5;
+
+  --ink: #10182f;
+  --ink-2: #3b4560;
+  --ink-3: #5a6480;
+  --line: #d9dde6;
+  --wash: #f3f5f9;
+  --paper: #fff;
+  --yellow: #ffd21a;
+  --yellow-soft: #fff3c2;
+  --focus: #1747c4;
+  --radius: 0.625rem;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
   margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font), sans-serif;
+  font-size: 1rem;
+  line-height: 1.45;
+  accent-color: var(--ink);
+  caret-color: var(--focus);
 }
 
-main {
-  max-width: 40rem;
-  margin: 0 auto;
-  padding: 2rem 1.25rem;
+::selection {
+  background: var(--ink);
+  color: #fff;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.maplibregl-map {
+  font: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }

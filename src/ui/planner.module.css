@@ -1,0 +1,196 @@
+.app {
+  display: grid;
+  grid-template-columns: minmax(23rem, 26.5rem) minmax(0, 1fr);
+  height: 100dvh;
+}
+
+.panel {
+  z-index: 1;
+  min-height: 0;
+  background: var(--paper);
+  box-shadow: 1px 0 0 var(--line);
+}
+
+.scroll {
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.875rem 1.25rem 0;
+  background: var(--yellow);
+}
+
+.header h1 {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 800;
+}
+
+.units {
+  display: flex;
+  margin: 0;
+  padding: 2px;
+  border: 0;
+  border-radius: 0.625rem;
+  background: rgb(16 24 47 / 12%);
+}
+
+.units label {
+  cursor: pointer;
+}
+
+.units input {
+  position: absolute;
+  opacity: 0;
+}
+
+.units span:not(:global(.visually-hidden)) {
+  display: grid;
+  place-items: center;
+  min-width: 2.25rem;
+  height: 1.75rem;
+  border-radius: 0.5rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.units input:checked + span {
+  background: var(--ink);
+  color: #fff;
+}
+
+.units input:focus-visible + span {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.footer {
+  margin: 1.25rem 1.25rem 1.5rem;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+}
+
+.stage {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+}
+
+.map {
+  position: relative;
+  background: #f0f0ee;
+}
+
+.map :global(.maplibregl-canvas) {
+  transition: opacity 250ms var(--ease);
+}
+
+.stage[data-dim] :global(.maplibregl-canvas) {
+  opacity: 0.4;
+}
+
+.stage[data-dim] :global(.maplibregl-marker) {
+  visibility: hidden;
+}
+
+.dock {
+  padding: 0.625rem 1.25rem 0.75rem;
+  border-top: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.handle {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .app {
+    display: block;
+  }
+
+  .stage {
+    position: fixed;
+    inset: 0;
+    display: block;
+  }
+
+  .map {
+    height: 100%;
+  }
+
+  .panel {
+    position: fixed;
+    inset: auto 0 0;
+    display: flex;
+    flex-direction: column;
+    height: var(--sheet, 56dvh);
+    max-height: 94dvh;
+    min-height: 5rem;
+    overflow: hidden;
+    border-radius: 1rem 1rem 0 0;
+    box-shadow: 0 -4px 20px rgb(16 24 47 / 22%);
+    transition: height 280ms var(--ease);
+  }
+
+  .panel[data-dragging] {
+    transition: none;
+  }
+
+  .handle {
+    position: relative;
+    display: block;
+    flex: none;
+    width: 100%;
+    height: 1.75rem;
+    padding: 0;
+    border: 0;
+    background: var(--yellow);
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .handle::before {
+    position: absolute;
+    inset: 0.625rem calc(50% - 1.25rem) auto;
+    height: 0.3125rem;
+    border-radius: 1rem;
+    background: var(--ink);
+    content: '';
+  }
+
+  .scroll {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+  }
+
+  .header {
+    padding-top: 0;
+  }
+
+  /* Tall enough to scroll to the top of the sheet, so progress is never below its edge. */
+  .results {
+    min-height: calc(var(--sheet, 56dvh) - 1.75rem);
+  }
+
+  .stage :global(.maplibregl-ctrl-scale) {
+    display: none;
+  }
+
+  /* Only a sliver of map is left, with no room for its buttons. */
+  .panel[data-snap='full'] + .stage :global(.maplibregl-control-container) {
+    visibility: hidden;
+  }
+
+  /* Keeps the credits above the sheet, where they can be read. */
+  .stage :global(.maplibregl-ctrl-bottom-left),
+  .stage :global(.maplibregl-ctrl-bottom-right) {
+    bottom: calc(var(--sheet, 56dvh) + 0.25rem);
+    transition: bottom 280ms var(--ease);
+  }
+}

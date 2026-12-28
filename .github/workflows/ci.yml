@@ -54,3 +54,18 @@ jobs:
       - run: npm test
         env:
           REDIS_TEST_URL: redis://localhost:6379
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The real app in Chrome, which GitHub's machines already have, against fake services.
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run test:browser

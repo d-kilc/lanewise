@@ -1,0 +1,71 @@
+.wrap,
+.map {
+  position: absolute;
+  inset: 0;
+}
+
+.failed {
+  position: absolute;
+  inset: auto 1rem 1rem;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+/* MapLibre sets `position` and `transform` on these. */
+.start {
+  padding: 0.1rem 0.5rem 0.15rem;
+  border-radius: 1rem;
+  background: var(--ink);
+  color: #fff;
+  font: 700 0.8125rem/1.35 var(--font);
+  box-shadow: 0 1px 4px rgb(16 24 47 / 35%);
+}
+
+/* The dot marks the spot, and the word sits below it. */
+.start::before {
+  position: absolute;
+  top: -1.125rem;
+  left: calc(50% - 0.4375rem);
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 1px 4px rgb(16 24 47 / 35%);
+  content: '';
+}
+
+.label {
+  display: grid;
+  place-items: center;
+  width: 1.625rem;
+  height: 1.625rem;
+  border: 2px solid #fff;
+  border-radius: 0.5rem;
+  background: var(--jersey);
+  color: #fff;
+  font: 800 0.9375rem/1 var(--font);
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgb(16 24 47 / 35%);
+}
+
+.label[data-on] {
+  z-index: 2;
+  width: 2.125rem;
+  height: 2.125rem;
+  font-size: 1.1875rem;
+}
+
+.here {
+  z-index: 3;
+  width: 1rem;
+  height: 1rem;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 1px 5px rgb(16 24 47 / 50%);
+  pointer-events: none;
+}

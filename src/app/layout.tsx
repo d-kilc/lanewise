@@ -1,15 +1,20 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
+import { Sofia_Sans } from 'next/font/google';
 import type { ReactNode } from 'react';
 import './globals.css';
 
+const font = Sofia_Sans({ subsets: ['latin', 'latin-ext'], variable: '--font', display: 'swap' });
+
 export const metadata: Metadata = {
-  title: 'Lanewise',
-  description: 'Describe a bike ride in plain English and get real loops you can ride.',
+  title: 'Lanewise: describe a bike ride, get real loops',
+  description: 'Describe a bike ride in plain English and get two or three real loops to compare on a map.',
 };
+
+export const viewport: Viewport = { themeColor: '#ffd21a' };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={font.variable}>
       <body>{children}</body>
     </html>
   );

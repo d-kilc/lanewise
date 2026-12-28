@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createTownCentres } from '../src/geocoding/centre';
 import { createOrsGeocoder } from '../src/geocoding/ors';
 import { resolvePlace } from '../src/geocoding/resolve';
 import type { PlaceMatch } from '../src/geocoding/types';
@@ -82,5 +83,38 @@ describe('openrouteservice place search', () => {
   it('fails clearly instead of reporting no matches', async () => {
     const down = createOrsGeocoder({ apiKey: 'k', fetch: async () => new Response('', { status: 503 }) });
     await expect(down.search('Bath')).rejects.toThrow(/503/);
+  });
+});
+
+describe('town centres', () => {
+  const answer = (body: unknown) => {
+    const sent: string[] = [];
+    const centres = createTownCentres({
+      fetch: (_url, init) => {
+        sent.push((init?.body as URLSearchParams).get('data')!);
+        return Promise.resolve(Response.json(body));
+      },
+    });
+    return { centres, sent };
+  };
+
+  it('are the nearest one with that name', async () => {
+    const elements = [
+      { lat: 48.2, lon: 7.9 },
+      { lat: 47.996, lon: 7.8494 },
+    ];
+    expect(await answer({ elements }).centres.find(['Freiburg'], [7.86, 47.99])).toEqual([7.8494, 47.996]);
+    expect(await answer({ elements: [] }).centres.find(['Nowhere'], [0, 0])).toBeNull();
+  });
+
+  it('can’t have their query changed by a visitor’s words', async () => {
+    const { centres, sent } = answer({ elements: [] });
+    await centres.find(['Bath"];node(1);out;\\'], [0, 0]);
+    expect(sent[0]).toContain(String.raw`["name"="Bath\"];node(1);out;\\"]`);
+  });
+
+  it('aren’t trusted when only part of the answer came back', async () => {
+    const { centres } = answer({ elements: [], remark: 'runtime error: Query timed out' });
+    await expect(centres.find(['Bath'], [0, 0])).rejects.toThrow('gave up');
   });
 });

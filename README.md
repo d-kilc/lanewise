@@ -2,55 +2,65 @@
 
 Lanewise turns a plain-English request, such as _"2 hours, mostly flat, quiet roads, coffee halfway"_, into real bike loops you can ride, shown on a map.
 
-![Three loops from Bath on a map, with distance, climbing and an elevation profile for the selected one](docs/images/bath-loops.png)
+![The app after planning "35 km from Freiburg on a gravel bike": three loops on a map, a comparison table and a climb profile](docs/images/app-desktop.png)
 
-_Real loops for "40 km on quiet lanes". This is the review page used to judge the routes. The app's own screen isn't built yet._
+_A real request. The loops came from openrouteservice and OpenStreetMap a few seconds after it was typed._
 
-> **Status: work in progress, 2 of 5 milestones done.** Finding and scoring loops works. The app that visitors will use doesn't exist yet. This page marks what is **built** and what is **planned**.
+> **Status: work in progress, 3 of 5 milestones done.** You can type a request, compare loops on the map and see how they were planned. The app isn't online yet, and **Claude hasn't been used for real yet**: the code is written and tested against fake answers, but until a key is added a simple keyword reader stands in for it. This page marks what is **built** and what is **planned**.
 
-**Contents:** [What works today](#what-works-today) · [Using Lanewise](#using-lanewise) · [Architecture](#architecture) · [How a loop is made](#how-a-loop-is-made) · [How loops are judged](#how-loops-are-judged) · [Usage limits](#usage-limits) · [Place search](#place-search) · [When something fails](#when-something-fails) · [Privacy and security](#privacy-and-security) · [Run it yourself](#run-it-yourself) · [Testing](#testing) · [Key decisions](#key-decisions) · [Known limitations](#known-limitations) · [Credits](#credits)
+**Contents:** [What works today](#what-works-today) · [Using Lanewise](#using-lanewise) · [Architecture](#architecture) · [What happens to a request](#what-happens-to-a-request) · [How Claude is used](#how-claude-is-used) · [How a loop is made](#how-a-loop-is-made) · [How loops are judged](#how-loops-are-judged) · [Usage limits](#usage-limits) · [Place search](#place-search) · [When something fails](#when-something-fails) · [Privacy and security](#privacy-and-security) · [Run it yourself](#run-it-yourself) · [Testing](#testing) · [Key decisions](#key-decisions) · [Known limitations](#known-limitations) · [Credits](#credits)
 
 ## What works today
 
-| Part                                                      | Status                                          |
-| --------------------------------------------------------- | ----------------------------------------------- |
-| Finding, repairing and scoring loops                      | **Built**, tested on real routes in five places |
-| Page for judging loops, with map and elevation profile    | **Built**                                       |
-| Place search, including "which Bath?"                     | **Built**, not connected to a screen            |
-| Usage limits and budget                                   | **Built**, not connected to a screen            |
-| Format for a ride request                                 | **Built**, not connected to Claude              |
-| Typing a request and seeing loops in the app              | Planned, milestone 3                            |
-| Claude reading requests and comparing loops               | Planned, milestone 3                            |
-| Café and viewpoint stops, chat changes, GPX, saved routes | Planned, milestone 4                            |
-| Design pass, evaluation, public release                   | Planned, milestone 5                            |
+| Part                                                           | Status                                                |
+| -------------------------------------------------------------- | ----------------------------------------------------- |
+| Typing a request and seeing loops on a map                     | **Built**                                             |
+| Comparing loops, with a climb profile, road types and surfaces | **Built**                                             |
+| "How this was planned" panel                                   | **Built**                                             |
+| Example rides that load at once and use no quota               | **Built**                                             |
+| Finding, repairing and scoring loops                           | **Built**, tested on real routes in several countries |
+| Usage limits and budget                                        | **Built**. The hosted store, Upstash, is untested     |
+| Claude reading requests and comparing loops                    | **Built, not yet tested with the real service**       |
+| A public address                                               | Next. Needs hosting accounts                          |
+| Café and viewpoint stops, chat changes, GPX, saved routes      | Planned, milestone 4                                  |
+| Design pass, evaluation, public release                        | Planned, milestone 5                                  |
 
 ## Using Lanewise
 
-### Today: the review page
+### Planning a ride
 
-`npm run loops` makes loops for five places and builds one page for judging them. On that page you can:
+1. **Describe the ride** in your own words, or press an example. Name a town, or name none and the ride starts from the middle of the map. There is nothing to sign up for.
+2. **Settle anything unclear.** If several places share the name, you choose from the real ones. Anything the app assumed, such as the type of bike, is written under your request.
+3. **Watch it work.** Each step shows real progress, such as "Comparing loops: 3 of up to 6 tried".
+4. **Compare two or three loops.** The table shows distance, climbing, riding time and the share of quiet roads. Pick a loop there or on the map.
+5. **Look closer.** The climb profile and the map are linked: point at one and the same spot is marked on the other. Dark edges on the line mean a busy road. Below are the road types, surfaces and the bigger roads used.
+6. **Adjust it.** Switch between km and miles, or change your speed to get your own riding time. If you asked for a time and not a distance, you can search again at the new speed.
+7. **Open "How this was planned"** to see the plan as data, where the start came from, and every loop that was tried, with its score and the reason it was left out.
 
-- **Switch place, and switch routing engine** to compare the same request on each.
-- **Pick a loop** to highlight it and see its distance, climbing, road types, surface and score.
-- **Point at the elevation profile** to see that spot on the map. The arrow keys work too.
-- **See what is wrong with a loop.** Busy roads and ground covered twice are drawn on the map. Loops that were left out can be opened, with the reasons.
-- **Record a verdict** on each loop and copy them all as text.
+If a request can't be fully met, the app says so first and calls the results the closest it found. If nothing is good enough, it shows no loop and explains what was wrong with the best try.
 
-### Planned: the app
+<img src="docs/images/app-phone.png" alt="The app on a phone, with the map above a sheet that holds the comparison" width="300">
 
-1. **Describe the ride.** Type a request in your own words, or click an example. Name a place, or use the area the map is showing. There is nothing to sign up for.
-2. **Settle anything unclear.** If several places share a name, you choose from the real ones. Anything the app assumed, such as the type of bike, is shown.
-3. **Compare two or three loops** on the map, with their trade-offs in plain words. If a request couldn't be fully met, the app says so.
-4. **Change it by chatting:** "make it shorter", "avoid that main road", "add a castle". Each change is shown and can be undone.
-5. **Take it with you.** Download a GPX file, which bike computers and apps such as Komoot can open, or save the route in your browser.
+On a phone the panel is a sheet with three heights. Drag its handle, or press it.
 
-An optional "How this was planned" panel will show each step with its real data.
+**Telling loops apart.** Each loop wears a cycling jersey: A is plain blue, B is pink with hoops, C is green with dots. The same pattern is drawn along its line, so nobody has to rely on colour.
+
+**Keyboard and screen readers.** Everything works without a mouse. The loops are ordinary radio buttons, and the arrow keys move along the climb profile. The table and profile carry the same information as the map.
+
+### Planned
+
+- **Change a ride by chatting:** "make it shorter", "avoid that main road", "add a castle". Each change will be shown and can be undone.
+- **Take it with you.** Download a GPX file, which bike computers and apps such as Komoot can open, or save the route in your browser.
+
+### The review page
+
+`npm run loops` makes loops for five test places and builds a page for judging them. It compares routing engines, marks busy roads and ground covered twice, lists the loops that were left out with the reasons, and records a verdict on each.
 
 ## Architecture
 
 ### The main rule
 
-**Claude never supplies a geographic fact.** It will turn a request into a structured plan, and later explain results using data it is given. Coordinates, distances, climbing, road names and places only ever come from a routing engine, map data or ordinary code. The plan format has no field for coordinates or climbing, and rejects any that are added.
+**Claude never supplies a geographic fact.** It turns a request into a structured plan, and later explains results using data it is given. Coordinates, distances, climbing, road names and places only ever come from a routing engine, map data or ordinary code. The plan format has no field for coordinates or climbing, and rejects any that are added.
 
 ### Overview
 
@@ -58,40 +68,40 @@ Solid boxes are built. Dashed boxes are planned.
 
 ```mermaid
 flowchart TB
-  UI["App screen<br/>map, chat, saved routes"]:::planned
-  API["Server route<br/>one request, one allowance"]:::planned
-  AI["Claude<br/>reads requests, explains results"]:::planned
+  UI["App screen<br/>src/ui"]
+  API["Server route<br/>src/app/api/plan"]
+  RUN["Planning steps<br/>src/plan/run.ts"]
+  AI["Claude, and the check on its text<br/>src/assistant"]
   STOPS["Stops<br/>cafés, viewpoints, castles"]:::planned
 
   LIMITS["Usage limits<br/>src/limits"]
-  PLAN["Ride plan format<br/>src/plan"]
   GEO["Place search<br/>src/geocoding"]
   LOOPS["Loop generator<br/>src/loops"]
   ROADS["Road types<br/>src/roads"]
   ROUTING["Routing engines<br/>src/routing"]
-  REVIEW["Review page<br/>scripts, review"]
 
   REDIS[("Upstash Redis")]
+  CLAUDE(["Claude API"])
   ORS(["openrouteservice"])
   OVERPASS(["Overpass<br/>OpenStreetMap"])
-  BROUTER(["BRouter<br/>comparison only"])
+  EXAMPLES[("Saved examples<br/>public/examples")]
 
-  UI -.-> API
-  API -.-> LIMITS
-  API -.-> AI
-  API -.-> GEO
-  API -.-> LOOPS
-  API -.-> STOPS
-  AI -.-> PLAN
-  STOPS -.-> OVERPASS
-
-  REVIEW --> LOOPS
+  UI -->|request| API
+  API -->|one event per line| UI
+  UI --> EXAMPLES
+  API --> LIMITS
+  API --> RUN
+  RUN --> AI
+  RUN --> GEO
+  RUN --> LOOPS
+  RUN -.-> STOPS
+  AI --> CLAUDE
   LOOPS --> ROUTING
   LOOPS --> ROADS
   ROUTING --> ORS
-  ROUTING --> BROUTER
-  ROADS --> OVERPASS
   GEO --> ORS
+  GEO --> OVERPASS
+  ROADS --> OVERPASS
   LIMITS --> REDIS
 
   classDef planned stroke-dasharray: 5 5
@@ -103,9 +113,11 @@ The rest of the code only knows the interface, so a service can be swapped, and 
 
 | Interface         | Job                                              | Implementations                                |
 | ----------------- | ------------------------------------------------ | ---------------------------------------------- |
+| `Assistant`       | Turn words into a ride plan, and compare loops   | Claude, or a keyword reader for development    |
 | `RoutingProvider` | Route through points, and check for roads nearby | openrouteservice, BRouter                      |
 | `RoadSource`      | Look up the real type of the bigger roads nearby | Overpass                                       |
 | `Geocoder`        | Find real places by name                         | openrouteservice                               |
+| `TownCentres`     | Find where a town's centre is                    | Overpass                                       |
 | `LimitStore`      | Check and count usage in a single step           | Redis for the live app, memory for development |
 | `PlaceFinder`     | Find stops along a route                         | Planned                                        |
 
@@ -115,22 +127,81 @@ A route has the same shape whichever engine made it: a list of points with heigh
 
 ### Folders
 
-| Folder              | What is in it                                                       |
-| ------------------- | ------------------------------------------------------------------- |
-| `src/loops`         | Making, trimming, measuring, scoring and choosing loops             |
-| `src/routing`       | The routing interface, its two engines, and the wrapper for limits  |
-| `src/roads`         | Real road types from OpenStreetMap                                  |
-| `src/geocoding`     | Place search, and deciding which place was meant                    |
-| `src/plan`          | The ride plan format, and turning time into distance                |
-| `src/limits`        | Limits, their settings, and the two stores                          |
-| `src/places`        | The interface for stops. Nothing behind it yet                      |
-| `src/geo`           | Distances, headings and projections                                 |
-| `src/server`        | Settings, visitor codes and the live limits. Never sent to browsers |
-| `src/app`           | The Next.js app. A placeholder page for now                         |
-| `scripts`, `review` | The loop script and the review page                                 |
-| `tests`             | Tests, with recorded answers from the real services                 |
+| Folder              | What is in it                                                                                 |
+| ------------------- | --------------------------------------------------------------------------------------------- |
+| `src/app`           | The page and the server route                                                                 |
+| `src/ui`            | The screen: request box, map, comparison, climb profile, planning panel                       |
+| `src/plan`          | The ride plan format, the planning steps, and every message for when something goes wrong     |
+| `src/assistant`     | Claude: prompts, prices, calls, the check on its text, and the plain template used without it |
+| `src/loops`         | Making, trimming, measuring, scoring and choosing loops                                       |
+| `src/routing`       | The routing interface, its two engines, and the wrapper for limits                            |
+| `src/roads`         | Real road types from OpenStreetMap                                                            |
+| `src/geocoding`     | Place search, deciding which place was meant, and town centres                                |
+| `src/limits`        | Limits, their settings, and the two stores                                                    |
+| `src/cache`         | Saved answers, so the same question isn't sent twice                                          |
+| `src/server`        | Settings, request handling, visitor codes and the log. Never sent to browsers                 |
+| `src/places`        | The interface for stops. Nothing behind it yet                                                |
+| `src/geo`           | Distances, headings and projections                                                           |
+| `scripts`, `review` | The example builder, the loop script and the review page                                      |
+| `tests`, `e2e`      | Unit and server tests, and browser tests with their fake services                             |
 
-**Built with** Next.js 16 (App Router), React 19, strict TypeScript, Zod, MapLibre GL, Upstash Redis and Vitest.
+**Built with** Next.js 16 (App Router), React 19, strict TypeScript, Zod, MapLibre GL with OpenFreeMap tiles, the official Anthropic SDK, Upstash Redis, Vitest and Playwright.
+
+## What happens to a request
+
+The browser sends one request to `/api/plan`. The answer comes back as a stream with one JSON event on each line, so progress and loops appear as soon as they exist.
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant S as Server
+  participant C as Claude
+  participant D as Map services
+
+  B->>S: "35 km from Freiburg on a gravel bike"
+  Note over S: From our own page? Valid? Within this visitor's limits?
+  S->>C: 1. Read the request
+  C-->>S: Ride plan, checked against its format
+  S-->>B: Looking for about 35 km
+  S->>D: 2. Find the place and its centre
+  D-->>S: Freiburg im Breisgau, or Freiburg (Elbe)?
+  S-->>B: Which Freiburg?
+  B->>S: The first one. The plan comes back with it, so Claude isn't asked again
+  S->>D: 3. Make up to six loops
+  D-->>S: Routes and road types
+  S-->>B: Comparing loops: 3 of up to 6 tried
+  Note over S: 4. Score them, keep the best that differ
+  S-->>B: The loops, already on the map
+  S->>C: 5. Compare them, using only these figures
+  C-->>S: Text
+  Note over S: Check every figure, name and claim
+  S-->>B: The comparison
+```
+
+The code is in [`src/plan/run.ts`](src/plan/run.ts). The loops are sent before the comparison is written, so nobody waits for prose to see a map. If the visitor leaves, the work stops.
+
+## How Claude is used
+
+> The code below is tested against fake answers in the API's documented format. It hasn't been run against the real service yet, and its quality and cost haven't been measured. That is part of milestone 5.
+
+Claude is called at most twice for each request, plus one retry shared between the two calls.
+
+**Reading.** Claude gets the visitor's words and fills in a fixed form: place, distance or time, bike, hills, quiet roads, stops, things to avoid, and what it had to assume. The API is told to answer only in that format, and the answer is checked again with Zod. The words are sent as data, separate from the instructions.
+
+**Explaining.** Claude gets a short list of facts, already written out as text, such as "42.9 km" and "13% at 23.6 km". It is told to use nothing else. Code also decides who is quietest, shortest and so on, and only when the gap is big enough to notice.
+
+**Checking.** Before anyone sees the text, [`src/assistant/check.ts`](src/assistant/check.ts) turns it down if it:
+
+- has a figure that isn't in the facts for that loop. Rounding to a whole number is allowed
+- names a road or place that isn't in the facts
+- calls a loop the quietest when another one is
+- claims something the data can't show, such as good views, safety or an open café
+
+A failed check, a refusal, cut-off text or a timeout all lead to the same result: a plain template fills in the comparison from the same facts, and the planning panel says why. Good text is sometimes turned down too. That is the cheaper mistake.
+
+**Refusals aren't passed to another model.** The API can retry a refused request on a second model by itself. That is left off, because those extra calls would get around the limit on calls per request.
+
+**The model** is set with `CLAUDE_MODEL` and defaults to Claude Opus 5.6, which requires Anthropic to keep requests for 30 days.
 
 ## How a loop is made
 
@@ -205,7 +276,7 @@ Each loop also starts with 100 points and loses some for each weakness. The most
 
 ## Usage limits
 
-The live app will spend real money on each request, so every limit is checked on the server before the call it protects. The code is in [`src/limits`](src/limits).
+Each request spends real money, so every limit is checked on the server before the call it protects. The code is in [`src/limits`](src/limits).
 
 | Limit                           | Starting value                                              |
 | ------------------------------- | ----------------------------------------------------------- |
@@ -221,7 +292,13 @@ The live app will spend real money on each request, so every limit is checked on
 - **Bursts can't slip through.** Per-minute limits count the last 60 seconds at every moment, not each clock minute.
 - **Nonsense settings stop the app.** A limit set to "unlimited" or a negative number is an error, not ignored.
 
-All of them can be changed with the environment variables in [`.env.example`](.env.example). The message length has a setting but isn't enforced yet, because there is nowhere to send a message.
+- **Retries count.** The Anthropic library's own retries are switched off, so every call passes through the limits.
+- **Costs are never guessed low.** A reservation counts each byte of text as a whole token. If a call times out, its full reservation stays spent, because it may still be billed.
+- **Saved answers are free.** Places, town centres, routes and road types are remembered for a day to a week, and only calls that really go out are counted.
+
+When a limit is reached, the app says which one and when to come back. The examples keep working, because they are ordinary files.
+
+All of them can be changed with the environment variables in [`.env.example`](.env.example).
 
 ## Place search
 
@@ -232,24 +309,33 @@ The search service reports full confidence even in poor matches. Asked for "the 
 3. If one place is left, use it. If several share the name but only one is near the map being shown, use that one.
 4. Otherwise ask, offering up to five real places. Nothing is guessed.
 
+**Then it finds the centre.** The search answers with the middle of the whole municipality. For Freiburg that is 6 km from the city, in the Black Forest. OpenStreetMap marks town centres, so a second lookup moves the start there. In a check of ten towns, the search was between 0.3 and 6 km off wherever a centre was marked. If the lookup fails, the search result is used.
+
 ## When something fails
 
-| Problem                                  | What happens                                                                                       |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| One routing call fails                   | The other loops continue                                                                           |
-| Every routing call fails                 | A clear error, kept separate from "there are no roads here"                                        |
-| The routing quota runs out partway       | No more calls are made, and the loops found so far are used                                        |
-| Overpass is down or gives half an answer | Loops are still made, with their vague roads marked as unknown and given no credit for being quiet |
-| The water lookup fails                   | All directions are tried                                                                           |
-| The usage store is down                  | Paid calls are refused                                                                             |
-| A service answers in an unexpected shape | It is rejected. Every answer is checked before use                                                 |
+| Problem                                     | What happens                                                                                       |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| One routing call fails                      | The other loops continue                                                                           |
+| Every routing call fails                    | A clear error, kept separate from "there are no roads here"                                        |
+| The routing quota runs out partway          | No more calls are made, and the loops found so far are used                                        |
+| Overpass is down or gives half an answer    | Loops are still made, with their vague roads marked as unknown and given no credit for being quiet |
+| The water lookup fails                      | All directions are tried                                                                           |
+| The usage store is down                     | Paid calls are refused                                                                             |
+| Claude can't be reached                     | The visitor is told, and the examples still work                                                   |
+| Claude's comparison fails its check         | A plain template is used instead                                                                   |
+| The connection drops after the loops arrive | The loops stay, and the browser fills in the plain comparison                                      |
+| The map can't load                          | The comparison and climb profile still work                                                        |
+| A service answers in an unexpected shape    | It is rejected. Every answer is checked before use                                                 |
 
 ## Privacy and security
 
 - Keys are only used on the server. They are never committed or sent to a browser.
 - Visitors are told apart by a code made from their address, a secret and the date. Without the secret it can't be traced back to an address, and it changes daily. Addresses aren't stored.
 - Error messages name a faulty setting but never print its value.
-- Planned with the app: text from visitors, OpenStreetMap and Wikipedia is treated as data, never as instructions to Claude. Numbers and names in Claude's explanations are checked against the real data before being shown.
+- Text from visitors and OpenStreetMap is treated as data, never as instructions to Claude.
+- Each request writes one log line with its result, time, tokens and cost. The log has no field for the visitor's words, location or address, and a test checks that none of them appear.
+- The server route only answers the app's own page, so another website can't spend its budget.
+- The app only ever uses the Claude key it is given. It ignores any personal sign-in on the computer it runs on.
 
 ## Run it yourself
 
@@ -263,32 +349,35 @@ npm install
 cp .env.example .env.local
 ```
 
-Then add a free [openrouteservice key](https://account.heigit.org/signup) to `.env.local` as `ORS_API_KEY`, and make some loops:
+Then add a free [openrouteservice key](https://account.heigit.org/signup) to `.env.local` as `ORS_API_KEY`, and start the app:
 
 ```bash
-npm run loops
-open review/out/index.html
+npm run dev
 ```
 
-The first run takes a few minutes, because it calls shared servers slowly on purpose. Answers are saved in `.cache/`, so later runs take seconds. Without a key, only BRouter is used.
+Open http://localhost:3000. Without a Claude key, requests are read by a simple keyword reader. It copes with sentences like "30 km from Ely, flat and quiet" and little more, and the planning panel says it was used. To use Claude, add `ANTHROPIC_API_KEY`, ideally from its own workspace with a monthly spend limit.
 
-| Command                                                     | What it does                                                  |
-| ----------------------------------------------------------- | ------------------------------------------------------------- |
-| `npm run loops -- --places=bath,galway`                     | Loops for only some places                                    |
-| `npm run loops -- --engine=ors`                             | Only one routing engine (`brouter` or `ors`)                  |
-| `npm run loops -- --offline`                                | Saved answers only, for retuning the scoring                  |
-| `npm run dev`                                               | Runs the app, a placeholder for now, at http://localhost:3000 |
-| `npm run check`                                             | Every check and test, plus a production build                 |
-| `npm test`                                                  | Tests                                                         |
-| `npm run typecheck`, `npm run lint`, `npm run format:check` | One check at a time                                           |
-| `npm run format`                                            | Fixes formatting                                              |
+| Command                                                     | What it does                                                                                                                       |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`                                               | Runs the app at http://localhost:3000                                                                                              |
+| `npm run examples`                                          | Rebuilds the example rides, from saved routing answers. Add `-- --live` to fetch missing ones                                      |
+| `npm run loops`                                             | Makes loops for the test places and builds `review/out/index.html`. The first run is slow on purpose, to go easy on shared servers |
+| `npm run loops -- --places=bath,galway`                     | Only some places. `--engine=ors` or `brouter` picks an engine, and `--offline` uses saved answers only                             |
+| `npm run check`                                             | Every check and test except the browser tests, plus a production build                                                             |
+| `npm test`                                                  | Unit and server tests                                                                                                              |
+| `npm run test:browser`                                      | Browser tests. Needs Chrome, and `npm run dev` must be stopped first                                                               |
+| `npm run typecheck`, `npm run lint`, `npm run format:check` | One check at a time                                                                                                                |
+| `npm run format`                                            | Fixes formatting                                                                                                                   |
 
-| Setting                                              | Needed for                                                                |
-| ---------------------------------------------------- | ------------------------------------------------------------------------- |
-| `ORS_API_KEY`                                        | openrouteservice routes and place search                                  |
-| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Counting usage in the live app. Development counts in memory without them |
-| `VISITOR_HASH_SECRET`                                | Telling visitors apart. Any random text of 32 characters or more          |
-| `LIMIT_…`                                            | Changing a usage limit. Optional                                          |
+| Setting                                              | Needed for                                                                       |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `ORS_API_KEY`                                        | openrouteservice routes and place search                                         |
+| `ANTHROPIC_API_KEY`                                  | Reading requests and writing comparisons. Without it, production refuses to plan |
+| `CLAUDE_MODEL`                                       | Another Claude model. Optional                                                   |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Counting usage in the live app. Development counts in memory without them        |
+| `VISITOR_HASH_SECRET`                                | Telling visitors apart in the live app. Any random text of 32 characters or more |
+| `LIMIT_…`                                            | Changing a usage limit. Optional                                                 |
+| `ROUTING_URL`, `GEOCODING_URL`, `ROADS_URL`          | Using your own servers for these services. Optional                              |
 
 ## Testing
 
@@ -296,9 +385,14 @@ The first run takes a few minutes, because it calls shared servers slowly on pur
 
 - **Loops:** built from simple shapes with a known flaw, such as a square with a dead end, to check that each flaw is found and repaired.
 - **Engines and place search:** real recorded answers, plus errors, quota refusals and malformed replies.
+- **Claude:** refusals, cut-off and malformed answers, timeouts and overload, with the exact cost charged in each case.
+- **The check on Claude's text:** made-up figures, wrong units, true figures given to the wrong loop, invented roads and claims the data can't support.
+- **The server route:** the whole path from words to loops, every way it can fail, and what the log may contain.
 - **Limits:** 200 simultaneous requests for 10 places, and 100 simultaneous Claude calls against one budget.
 
-GitHub Actions runs every check, the tests and a production build on each push, without any keys. There the limit tests also run against a real Redis server.
+`npm run test:browser` drives the real app in Chrome at desktop and phone sizes, against fake services on the same computer. It covers a first visit, a request through to loops, the place question, miles and speed, a reached limit, the phone sheet, and an automatic WCAG AA scan of the main states. That scan can't find every accessibility problem.
+
+GitHub Actions runs every check, both sets of tests and a production build on each push, without any keys. There the limit tests also run against a real Redis server.
 
 ## Key decisions
 
@@ -322,16 +416,23 @@ openrouteservice has a loop generator. Ours did better in four of the five place
 
 ### Other choices
 
+- **Loops before prose.** The answer is streamed, so the map fills before the comparison is written.
+- **A checked template behind Claude.** The app never depends on generated text being right, or being there at all.
+- **Metric text, converted in the browser.** Comparisons are written once in km and metres. Switching to miles changes the figures in place, without paying for another answer.
 - **Reject first, then score.** A single score would let a beautiful loop with 10 km of main road beat a plain, safe one.
 - **No accounts or database in the first version.** Saved routes will live in the browser, behind one small interface, so a database can replace it later.
 - **TypeScript 6, not 7.** The linter doesn't support version 7 yet.
 
 ## Known limitations
 
+- **Claude is untested with the real service,** so nothing is known yet about its quality, speed or cost here.
+- **Stops and named roads to avoid are understood but not acted on yet.** The app says so when you ask for them.
+- **The example rides use hand-written plans** and the plain template, and are labelled that way.
+- **Saved answers live in the memory of one copy of the app.** A shared store for them comes with the first deployment.
 - **"Quiet" is an estimate** from the type of road.
 - **openrouteservice can't be told to prefer quiet roads.** Busy ones are only blocked after a first try, so places with few alternatives can end up with no loop. Galway is one.
-- **Loops will be limited to 5 to 100 km.** Beyond that, looking up road types for the whole area gets slow.
-- **Five places is a small test.** Other landscapes will show problems these didn't.
+- **Loops are limited to 5 to 100 km.** Beyond that, looking up road types for the whole area gets slow.
+- **Seven places is a small test.** Other landscapes will show problems these didn't.
 - **Overpass is a free shared service.** It needs saved answers, and perhaps a replacement, before many people use the app.
 - **Upstash itself is untested.** The Redis script is tested, but not yet on the hosted service.
 

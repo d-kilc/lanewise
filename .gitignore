@@ -21,3 +21,13 @@ next-env.d.ts
 
 .vercel/
 .DS_Store
+
+# design skill for Claude Code, installed with: npx impeccable install --providers=claude --scope=project
+.claude/
+
+# Browser tests
+test-results/
+playwright-report/
+
+.impeccable/review/
+.impeccable/config.local.json

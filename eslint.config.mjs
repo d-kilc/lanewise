@@ -13,5 +13,14 @@ export default defineConfig([
     },
   },
   { files: ['scripts/**'], rules: { 'no-console': 'off' } },
-  globalIgnores(['.next/**', '.cache/**', 'review/out/**', 'next-env.d.ts']),
+  globalIgnores([
+    '.claude/**',
+    '.impeccable/**',
+    '.next/**',
+    '.cache/**',
+    'review/out/**',
+    'test-results/**',
+    'playwright-report/**',
+    'next-env.d.ts',
+  ]),
 ]);

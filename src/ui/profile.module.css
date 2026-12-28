@@ -1,0 +1,122 @@
+.profile {
+  margin: 0;
+}
+
+.caption {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 1.75rem;
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+}
+
+.caption strong {
+  margin-right: 0.25rem;
+  color: var(--ink);
+}
+
+.plot {
+  position: relative;
+  margin-top: 0.25rem;
+  border-radius: 0.25rem;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+.plot:has(.slider:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* For the keyboard. A mouse or finger uses the whole plot. */
+.slider {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.plot svg {
+  display: block;
+  overflow: visible;
+}
+
+.plot text {
+  fill: var(--ink-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.grid {
+  stroke: var(--line);
+}
+
+.area {
+  fill: color-mix(in oklab, var(--jersey) 14%, transparent);
+}
+
+.line {
+  fill: none;
+  stroke: var(--jersey);
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.road {
+  fill: var(--line);
+}
+
+.moderate {
+  fill: var(--ink-3);
+}
+
+.busy {
+  fill: var(--ink);
+}
+
+.here line {
+  stroke: var(--ink);
+}
+
+.here circle {
+  fill: var(--ink);
+  stroke: #fff;
+  stroke-width: 2;
+}
+
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  align-items: center;
+  margin: 0.125rem 0 0;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+}
+
+.key span {
+  width: 1.125rem;
+  height: 0.5rem;
+  margin-left: 0.625rem;
+  background: var(--line);
+}
+
+.key span:first-child {
+  margin-left: 0;
+}
+
+.key .busyKey {
+  background: var(--ink);
+}
+
+.key .moderateKey {
+  background: linear-gradient(var(--line) 50%, var(--ink-3) 50%);
+}
+
+.none {
+  margin: 0;
+  color: var(--ink-2);
+}

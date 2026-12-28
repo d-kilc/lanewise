@@ -1,10 +1,14 @@
-/** Stands in until the planning screen is designed and built in milestone 3. */
-export default function Home() {
-  return (
-    <main>
-      <h1>Lanewise</h1>
-      <p>Describe a bike ride in plain English and get real loops you can ride.</p>
-      <p>The planner is still being built.</p>
-    </main>
-  );
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { EXAMPLES } from '../examples/list';
+import type { SavedExample } from '../examples/list';
+import { readLimitConfig } from '../limits/config';
+import { Planner } from '../ui/planner';
+
+/** Built once. The first example is part of the page, so there is something to look at straight away. */
+export default async function Home() {
+  const { id } = EXAMPLES[0];
+  const file = await readFile(join(process.cwd(), 'public', 'examples', `${id}.json`), 'utf8');
+  const { LIMIT_MESSAGE_CHARS } = readLimitConfig(process.env);
+  return <Planner first={{ id, saved: JSON.parse(file) as SavedExample }} maxChars={LIMIT_MESSAGE_CHARS} />;
 }

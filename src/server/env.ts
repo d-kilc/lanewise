@@ -1,5 +1,6 @@
 import 'server-only';
 import { z } from 'zod';
+import { CLAUDE_MODELS } from '../assistant/pricing';
 import { readLimitConfig } from '../limits/config';
 
 const optional = z.string().trim().min(1).optional();
@@ -7,6 +8,14 @@ const optional = z.string().trim().min(1).optional();
 const Env = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   ORS_API_KEY: optional,
+  ANTHROPIC_API_KEY: optional,
+  CLAUDE_MODEL: z.enum(CLAUDE_MODELS).default('claude-opus-5-6'),
+  /** Set to `stand-in` to run without Claude on purpose, such as in browser tests. */
+  ASSISTANT: z.enum(['claude', 'stand-in']).default('claude'),
+  /** Other addresses for these services: your own servers, or the fakes used in browser tests. */
+  ROUTING_URL: z.url().optional(),
+  GEOCODING_URL: z.url().optional(),
+  ROADS_URL: z.url().optional(),
   UPSTASH_REDIS_REST_URL: z.url({ protocol: /^https$/ }).optional(),
   UPSTASH_REDIS_REST_TOKEN: optional,
   VISITOR_HASH_SECRET: z.string().min(32).optional(),
