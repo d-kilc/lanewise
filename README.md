@@ -2,7 +2,7 @@
 
 Lanewise turns a plain-English request, such as _"2 hours, mostly flat, quiet roads, coffee halfway"_, into real bike loops you can ride, shown on a map.
 
-![The app after planning "35 km from Freiburg on a gravel bike": three loops on a map, a comparison table and a climb profile](docs/images/app-desktop.png)
+![The app showing "2 easy hours from Utrecht, flat and quiet": three loops on a map, a comparison table and a climb profile](docs/images/app-desktop.png)
 
 _A real request. The loops came from openrouteservice and OpenStreetMap a few seconds after it was typed._
 
@@ -374,23 +374,23 @@ The search service reports full confidence even in poor matches. Asked for "the 
 
 ## When something fails
 
-| Problem                                     | What happens                                                                                       |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| One routing call fails                      | The other loops continue                                                                           |
-| Every routing call fails                    | A clear error, kept separate from "there are no roads here"                                        |
-| The routing quota runs out partway          | No more calls are made, and the loops found so far are used                                        |
-| Overpass is down or gives half an answer    | Loops are still made, with their vague roads marked as unknown and given no credit for being quiet |
-| The water lookup fails                      | All directions are tried                                                                           |
-| The usage store is down                     | Paid calls are refused                                                                             |
-| Claude can't be reached                     | The visitor is told, and the examples still work                                                   |
-| Claude's comparison fails its check         | A plain template is used instead                                                                   |
-| Places can't be looked up                   | A new ride goes ahead and says the stops are missing. A change is not made, and the ride is kept   |
-| Wikipedia or Wikidata is down               | Stops are shown without a description                                                              |
-| The browser's storage is full or blocked    | The app says the ride couldn't be saved, and the GPX download still works                          |
-| The connection drops after the loops arrive | The loops stay, and the browser fills in the plain comparison                                      |
-| The map can't load                          | The comparison and climb profile still work                                                        |
-| The page itself breaks                      | A short apology with a "Start again" button. Saved rides are kept                                  |
-| A service answers in an unexpected shape    | It is rejected. Every answer is checked before use                                                 |
+| Problem                                     | What happens                                                                                                                                                     |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| One routing call fails                      | The other loops continue                                                                                                                                         |
+| Every routing call fails                    | A clear error, kept separate from "there are no roads here"                                                                                                      |
+| The routing quota runs out partway          | No more calls are made, and the loops found so far are used                                                                                                      |
+| Overpass is down or gives half an answer    | It is asked once more after the ten seconds it asks for. Then loops are still made, with their vague roads marked as unknown and given no credit for being quiet |
+| The water lookup fails                      | All directions are tried                                                                                                                                         |
+| The usage store is down                     | Paid calls are refused                                                                                                                                           |
+| Claude can't be reached                     | The visitor is told, and the examples still work                                                                                                                 |
+| Claude's comparison fails its check         | A plain template is used instead                                                                                                                                 |
+| Places can't be looked up                   | A new ride goes ahead and says the stops are missing. A change is not made, and the ride is kept                                                                 |
+| Wikipedia or Wikidata is down               | Stops are shown without a description                                                                                                                            |
+| The browser's storage is full or blocked    | The app says the ride couldn't be saved, and the GPX download still works                                                                                        |
+| The connection drops after the loops arrive | The loops stay, and the browser fills in the plain comparison                                                                                                    |
+| The map can't load                          | The comparison and climb profile still work                                                                                                                      |
+| The page itself breaks                      | A short apology with a "Start again" button. Saved rides are kept                                                                                                |
+| A service answers in an unexpected shape    | It is rejected. Every answer is checked before use                                                                                                               |
 
 ## Privacy and security
 

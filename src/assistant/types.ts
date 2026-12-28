@@ -52,6 +52,7 @@ export type AssistantErrorKind =
   | 'timeout'
   | 'cancelled' // the visitor left
   | 'unauthorised'
+  | 'rejected' // the call itself is wrong, or the account has no credit
   | 'unavailable';
 
 export class AssistantError extends Error {

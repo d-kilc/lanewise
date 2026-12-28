@@ -57,7 +57,7 @@ describe('filling in road types', () => {
     };
     const provider = withRoadTypes(
       engine,
-      createOverpassRoads({ fetch: async () => response }),
+      createOverpassRoads({ fetch: async () => response, retryAfterMs: 1 }),
       START,
       10_000,
     );

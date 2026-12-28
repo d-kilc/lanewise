@@ -52,6 +52,12 @@ describe('sharing the public map service', () => {
     expect(fetch).toHaveBeenCalledTimes(4);
   });
 
+  it('gives up at once when there is no time for the pause a busy server asks for', async () => {
+    const fetch: FetchLike = vi.fn(() => Promise.resolve(new Response('busy', { status: 504 })));
+    await expect(askOverpass('q', 6_000, { fetch })).rejects.toThrow('504');
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('never asks more than two things at once', async () => {
     let [now, most] = [0, 0];
     const fetch: FetchLike = async () => {

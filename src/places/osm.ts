@@ -52,7 +52,7 @@ export function createOsmPlaces(options: OverpassOptions = {}): PlaceFinder {
         ...named.flatMap((name) => NAMED_KEYS.map((key) => `nwr["${key}"]["name"~${pattern(name)},i]`)),
       ];
       const query = `[out:json][timeout:15];(${lookups.map((l) => `${l}${box};`).join('')});out tags center qt;`;
-      const { elements } = Elements.parse(await askOverpass(query, 18_000, options));
+      const { elements } = Elements.parse(await askOverpass(query, 25_000, options));
       return elements.flatMap((e) => toPlace(e) ?? []);
     },
   };

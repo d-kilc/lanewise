@@ -7,7 +7,7 @@ import { userAgent } from './user-agent';
 export interface OverpassOptions {
   baseUrl?: string | undefined;
   fetch?: FetchLike | undefined;
-  /** Pause before the one retry when the service is busy. */
+  /** Pause before the one retry when the service is busy. It asks for ten seconds. */
   retryAfterMs?: number | undefined;
   /** Longest wait for an answer, queueing included. Visitors get a short one, and scripts can be patient. */
   waitMs?: number | undefined;
@@ -44,7 +44,10 @@ export async function askOverpass(
   options: OverpassOptions,
 ): Promise<{ elements: unknown[] }> {
   const doFetch: FetchLike = options.fetch ?? fetch;
-  const signal = AbortSignal.timeout(options.waitMs ?? waitMs);
+  const longest = options.waitMs ?? waitMs;
+  const pause = options.retryAfterMs ?? 10_000;
+  const signal = AbortSignal.timeout(longest);
+  const started = Date.now();
   const ask = () =>
     inTurn(() => {
       signal.throwIfAborted();
@@ -56,9 +59,10 @@ export async function askOverpass(
       });
     });
   let response = await ask();
-  if (BUSY.includes(response.status)) {
+  // Without time for a second try, waiting for one would only keep the visitor.
+  if (BUSY.includes(response.status) && Date.now() - started + pause < longest) {
     await response.body?.cancel();
-    await new Promise((done) => setTimeout(done, options.retryAfterMs ?? 2_000));
+    await new Promise((done) => setTimeout(done, pause));
     response = await ask();
   }
   if (!response.ok) throw new Error(`Overpass answered ${response.status}`);

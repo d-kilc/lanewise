@@ -218,8 +218,9 @@ async function evaluate(model: ClaudeModel | 'stand-in'): Promise<void> {
       const result = await one(next.test);
       results[next.i] = result;
       const missed = Object.entries(result.checks).filter(([, ok]) => !ok).map(([name]) => name); // prettier-ignore
+      const failed = result.calls.filter((c) => c.outcome !== 'ok').map((c) => c.outcome);
       console.log(
-        `${missed.length ? 'missed' : 'ok    '} ${result.id}: ${missed.join(', ') || result.outcome}${result.broken ? ` (loops not measured: ${result.broken})` : ''}`,
+        `${missed.length ? 'missed' : 'ok    '} ${result.id}: ${missed.join(', ') || result.outcome}${result.broken ? ` (loops not measured: ${result.broken})` : ''}${failed.length ? ` (Claude: ${failed.join(', ')})` : ''}`,
       );
     }
   };

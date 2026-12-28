@@ -138,7 +138,7 @@ export function createOverpassRoads(options: OverpassOptions = {}): RoadSource {
     attribution: '© OpenStreetMap contributors',
     async around(centre, reachM) {
       const query = `[out:json][timeout:15];way["highway"~"^(trunk|primary|secondary|tertiary)(_link)?$"](${boxAround(centre, reachM)});out tags geom qt;`;
-      return indexRoads(Ways.parse(await askOverpass(query, 18_000, options)).elements, centre, reachM);
+      return indexRoads(Ways.parse(await askOverpass(query, 25_000, options)).elements, centre, reachM);
     },
   };
 }

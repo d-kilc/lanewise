@@ -140,6 +140,8 @@ describe('Claude', () => {
     const refused = setUp([failure(400), failure(400)]);
     await expect(refused.claude.interpret('A ride', refused.context)).rejects.toThrow();
     expect(refused.spent()).toBe(0);
+    // It would be turned down the same way again.
+    expect(refused.sent).toHaveLength(1);
 
     const slow = setUp([], {}, 20);
     await expect(slow.claude.interpret('A ride', slow.context)).rejects.toMatchObject({ kind: 'timeout' });

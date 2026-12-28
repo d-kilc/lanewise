@@ -191,5 +191,7 @@ function kindOf(error: unknown): AssistantErrorKind {
   if (error instanceof Anthropic.APIConnectionTimeoutError) return 'timeout';
   if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError)
     return 'unauthorised';
+  if (error instanceof Anthropic.BadRequestError || error instanceof Anthropic.NotFoundError)
+    return 'rejected';
   return 'unavailable';
 }
