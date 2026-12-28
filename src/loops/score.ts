@@ -10,7 +10,7 @@ export interface LoopTarget extends RidePreferences {
 
 /** Most main road, and most busy road in one go, before a loop is rejected. */
 export const trafficLimits = (quiet: boolean) =>
-  quiet ? { mainShare: 0.1, busyInOneGoM: 3_000 } : { mainShare: 0.2, busyInOneGoM: 6_000 };
+  quiet ? { mainShare: 0.1, busyInOneGoM: 3_000 } : { mainShare: 0.2, busyInOneGoM: 10_000 };
 
 export interface Penalty {
   id: 'distance' | 'repeats' | 'fingers' | 'traffic' | 'hills' | 'surface' | 'turns' | 'shape' | 'walking';
@@ -23,6 +23,8 @@ export interface Rejection {
   reason: string;
   /** Still a sensible ride, only not quite what was asked for. */
   near: boolean;
+  /** About busy roads, which a different way round might avoid. */
+  traffic: boolean;
 }
 
 export interface Verdict {
@@ -54,7 +56,7 @@ export function judge(metrics: LoopMetrics, target: LoopTarget): Verdict {
   const longestSpur = Math.max(0, ...m.repeats.filter((r) => r.kind === 'spur').map((r) => r.toM - r.fromM));
 
   const rejected: Rejection[] = [];
-  const reject = (reason: string, near = false) => rejected.push({ reason, near });
+  const reject = (reason: string, near = false, traffic = false) => rejected.push({ reason, near, traffic });
   if (Math.abs(distanceError) > 0.2) {
     reject(
       `${km(m.distanceM)} is ${pct(Math.abs(distanceError))} ${distanceError > 0 ? 'longer' : 'shorter'} than asked`,
@@ -63,10 +65,14 @@ export function judge(metrics: LoopMetrics, target: LoopTarget): Verdict {
   }
   const limits = trafficLimits(target.quiet);
   if (main > limits.mainShare) {
-    reject(`${pct(main)} is on main roads`, main <= limits.mainShare + 0.1);
+    reject(`${pct(main)} is on main roads`, main <= limits.mainShare + 0.1, true);
   }
   if (m.longestBusyM > limits.busyInOneGoM) {
-    reject(`has ${km(m.longestBusyM)} of busy road in one go`, m.longestBusyM <= limits.busyInOneGoM + 3_000);
+    reject(
+      `has ${km(m.longestBusyM)} of busy road in one go`,
+      m.longestBusyM <= limits.busyInOneGoM + 3_000,
+      true,
+    );
   }
   if (repeated > 0.15) reject(`${pct(repeated)} of the ride covers the same ground twice`);
   if (longestSpur > 400) reject(`has a ${km(longestSpur)} out-and-back spur`);

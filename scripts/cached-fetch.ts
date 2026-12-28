@@ -58,7 +58,7 @@ export function cachedFetch(options: {
         // A refusal means stop, not try harder.
         if (response.status === 403 || response.status === 429) refused = true;
         // Keep real answers, including "no route here". Never keep an outage or a quota error.
-        if (response.ok || /not mapped|no track found|island/i.test(body.slice(0, 400))) {
+        if (response.ok || /not mapped|no track found|island|route could not be found|find routable point/i.test(body.slice(0, 400))) {
           await mkdir(DIR, { recursive: true });
           await writeFile(file, JSON.stringify({ status: response.status, body }));
         }

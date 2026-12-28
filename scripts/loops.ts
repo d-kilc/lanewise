@@ -17,6 +17,9 @@ import { calmOf } from '../src/loops/metrics';
 import { generateLoops } from '../src/loops/generate';
 import type { Candidate, Strategy } from '../src/loops/generate';
 import { pickDifferent } from '../src/loops/score';
+import { createOverpassRoads } from '../src/roads/overpass';
+import { withRoadTypes } from '../src/roads/refine';
+import type { RoadSource } from '../src/roads/types';
 import { createBRouter } from '../src/routing/brouter';
 import { createOrs } from '../src/routing/ors';
 import { RoutingError } from '../src/routing/types';
@@ -41,6 +44,8 @@ interface Engine {
   /** Calls in flight at once. BRouter's public server is run by volunteers, so go one at a time. */
   parallel: number;
   provider: RoutingProvider;
+  /** Fills in road types the engine doesn't give. */
+  roads?: RoadSource;
   live: () => number;
 }
 
@@ -56,8 +61,9 @@ function engines(): Engine[] {
     // 40 calls a minute are allowed; this stays under 30.
     const fetcher = cachedFetch({ inFlight: 2, gapMs: 3_000, offline });
     const provider = createOrs({ apiKey, fetch: fetcher });
-    list.push({ id: 'ors-own', name: 'openrouteservice, its own loops', strategy: 'engine', parallel: 2, provider, live: fetcher.live });
-    list.push({ id: 'ors-ring', name: 'openrouteservice, our loops', strategy: 'ring', parallel: 2, provider, live: fetcher.live });
+    const roads = createOverpassRoads({ fetch: cachedFetch({ inFlight: 1, gapMs: 2_000, offline }) });
+    list.unshift({ id: 'ors-ring', name: 'openrouteservice, our loops', strategy: 'ring', parallel: 2, provider, roads, live: fetcher.live });
+    list.push({ id: 'ors-own', name: 'openrouteservice, its own loops', strategy: 'engine', parallel: 2, provider, roads, live: fetcher.live });
   } else if (wanted === 'ors') {
     throw new Error('ORS_API_KEY is empty. Add it to .env.local first.');
   }
@@ -99,7 +105,10 @@ async function run(engine: Engine): Promise<ReviewEngine> {
   const rides: ReviewEngine['rides'] = [];
   const only = args.get('places')?.split(',');
   for (const ride of RIDES.filter((r) => !only || only.includes(r.id))) {
-    const result = await generateLoops(engine.provider, {
+    const provider = engine.roads
+      ? withRoadTypes(engine.provider, engine.roads, ride.start, ride.target.distanceM)
+      : engine.provider;
+    const result = await generateLoops(provider, {
       start: ride.start,
       target: ride.target,
       strategy: engine.strategy,
@@ -179,7 +188,7 @@ if (done.length > 0 && !args.has('fetch-only')) {
   await writeFile(file, html);
   console.log(`\nPage: ${file} (${(html.length / 1e6).toFixed(1)} MB)`);
 }
-console.log(`${list.reduce((s, e) => s + e.live(), 0)} live calls, ${Math.round((Date.now() - started) / 1000)} s`);
+console.log(`${[...new Set(list.map((e) => e.live))].reduce((s, live) => s + live(), 0)} live calls, ${Math.round((Date.now() - started) / 1000)} s`);
 if (!process.env.ORS_API_KEY?.trim()) {
   console.log('openrouteservice was skipped: ORS_API_KEY in .env.local is empty.');
 }

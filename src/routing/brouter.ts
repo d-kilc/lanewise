@@ -155,7 +155,7 @@ export function createBRouter(options: BRouterOptions = {}): RoutingProvider {
     let response: Response;
     try {
       response = await doFetch(url.toString(), {
-        headers: { 'User-Agent': options.userAgent ?? 'bike-route-planner/0.1' },
+        headers: { 'User-Agent': options.userAgent ?? 'lanewise/0.1' },
         signal: AbortSignal.timeout(30_000),
       });
     } catch (error) {
@@ -176,8 +176,13 @@ export function createBRouter(options: BRouterOptions = {}): RoutingProvider {
   return {
     id: 'brouter',
     attribution: 'Routing by BRouter · Data © OpenStreetMap contributors',
-    through: ({ waypoints, ...prefs }) =>
-      call(prefs, { lonlats: waypoints.map(([lon, lat]) => `${lon.toFixed(6)},${lat.toFixed(6)}`).join('|') }),
+    through: ({ waypoints, avoid = [], ...prefs }) =>
+      call(prefs, {
+        lonlats: waypoints.map(([lon, lat]) => `${lon.toFixed(6)},${lat.toFixed(6)}`).join('|'),
+        ...(avoid.length && {
+          nogos: avoid.map(({ at, radiusM }) => `${at[0].toFixed(6)},${at[1].toFixed(6)},${radiusM}`).join('|'),
+        }),
+      }),
     roundTrip: ({ start, lengthM, seed, ...prefs }) =>
       call(prefs, {
         lonlats: `${start[0].toFixed(6)},${start[1].toFixed(6)}`,

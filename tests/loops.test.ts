@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { destination, distanceM } from '../src/geo/geometry';
 import { findFingers } from '../src/loops/fingers';
-import { bypassFlaws, nextHeadings, ring } from '../src/loops/generate';
+import { bypassFlaws, generateLoops, nextHeadings, ring, spreadHeadings } from '../src/loops/generate';
 import { ascent, calmOf, measure } from '../src/loops/metrics';
 import { findRepeats, sharedShare } from '../src/loops/overlap';
 import { judge, pickDifferent } from '../src/loops/score';
 import type { LoopTarget, Verdict } from '../src/loops/score';
 import { trimDetours } from '../src/loops/trim';
+import type { RoutingProvider } from '../src/routing/types';
 import { LANE, SQUARE, START, squareWith, thereAndBack, toRoute, walk } from './shapes';
 
 const target: LoopTarget = { distanceM: 10_000, bike: 'hybrid', hills: 'any', quiet: true };
@@ -231,7 +232,7 @@ describe('judging', () => {
     expect(metrics.unpavedStretches).toHaveLength(1);
     expect(judge(metrics, target).rejected).toEqual([]);
     expect(judge(metrics, { ...target, bike: 'road' }).rejected).toEqual([
-      { reason: "8% is probably unpaved, which doesn't suit a road bike", near: true },
+      { reason: "8% is probably unpaved, which doesn't suit a road bike", near: true, traffic: false },
     ]);
   });
 
@@ -284,6 +285,38 @@ describe('choosing where to look next', () => {
     // North-east was good, west was fair and south-east was the sea.
     const next = nextHeadings([{ heading: 30, worth: 70 }, { heading: 150, worth: 0 }, { heading: 270, worth: 45 }]); // prettier-ignore
     expect(next).toEqual([330, 90, 210]);
+  });
+
+  it('stays on land, and gives up on a gap that is all water', () => {
+    const tried = [{ heading: 30, worth: 50 }, { heading: 90, worth: 50 }, { heading: 330, worth: 50 }]; // prettier-ignore
+    expect(nextHeadings(tried, [0, 30, 60, 90, 120, 330]).sort((a, b) => a - b)).toEqual([0, 60, 120]);
+    expect(nextHeadings(tried, [30, 60, 90, 330])).toEqual([60]);
+  });
+
+  it('spreads the first directions as far apart as the land allows', () => {
+    const everywhere = Array.from({ length: 12 }, (_, i) => (30 + 30 * i) % 360);
+    expect(spreadHeadings(everywhere, 3)).toEqual([30, 150, 270]);
+    expect(spreadHeadings([30, 60, 90, 300, 330, 0], 3)).toEqual([30, 90, 300]);
+    expect(spreadHeadings([60, 90], 3)).toEqual([60, 90]);
+  });
+
+  it('spends no routing calls on directions that end in the sea', async () => {
+    const asked: number[] = [];
+    const provider: RoutingProvider = {
+      id: 'fake',
+      attribution: '',
+      through: async ({ waypoints }) => {
+        asked.push(Math.sign(waypoints[2]![0] - START[0]));
+        return { route: toRoute(SQUARE), reported: { distanceM: 10_000, ascentM: 0 } };
+      },
+      roundTrip: () => Promise.reject(new Error('not used')),
+      // Everything west of the start is water.
+      hasRoadNear: async (points) => points.map(([lon]) => lon > START[0] - 0.02),
+    };
+    await generateLoops(provider, { start: START, target: { ...target, distanceM: 30_000 }, strategy: 'ring' });
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.length).toBeLessThanOrEqual(6);
+    expect(asked.every((side) => side > 0)).toBe(true);
   });
 });
 

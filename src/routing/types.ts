@@ -69,8 +69,15 @@ export interface RidePreferences {
   hills: HillPreference;
 }
 
+/** A small circle the route must stay out of. */
+export interface AvoidArea {
+  at: LonLat;
+  radiusM: number;
+}
+
 export interface WaypointRequest extends RidePreferences {
   waypoints: LonLat[];
+  avoid?: AvoidArea[];
 }
 
 export interface RoundTripRequest extends RidePreferences {
@@ -87,6 +94,8 @@ export interface RoutingProvider {
   through(request: WaypointRequest): Promise<EngineResult>;
   /** The engine's own loop generator. */
   roundTrip(request: RoundTripRequest): Promise<EngineResult>;
+  /** For each point, whether there is a road within `radiusM`. One cheap call, not a route. */
+  hasRoadNear?(points: LonLat[], radiusM: number, bike: BikeType): Promise<boolean[]>;
 }
 
 export type RoutingErrorKind =

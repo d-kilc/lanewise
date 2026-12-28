@@ -1,7 +1,7 @@
-import { destination, distanceM as between } from '../geo/geometry';
+import { destination, distanceM as between, headingDifference } from '../geo/geometry';
 import type { LonLat } from '../geo/geometry';
 import { RoutingError } from '../routing/types';
-import type { EngineResult, RoutingErrorKind, RoutingProvider } from '../routing/types';
+import type { AvoidArea, EngineResult, RoutingErrorKind, RoutingProvider } from '../routing/types';
 import { distancesAlong, measure } from './metrics';
 import { judge } from './score';
 import type { Judged, LoopTarget, Rejection } from './score';
@@ -60,9 +60,13 @@ interface Attempt {
 /**
  * Makes candidate loops in two waves, within a fixed number of routing calls.
  *
+ * Directions whose ring would lie in the sea or a lake are ruled out first, where the engine can
+ * tell us that cheaply.
+ *
  * The first wave tries evenly spread directions. The second uses what the first learned:
  *
  * - a decent loop with narrow detours or footpaths has them bypassed;
+ * - a loop let down only by busy roads is asked for again with those roads blocked;
  * - a good loop of the wrong length is resized;
  * - otherwise a new direction is tried, next to whatever worked best, using the detour factor
  *   measured here.
@@ -99,6 +103,17 @@ export async function generateLoops(
     waypoints: [],
     run: () => provider.roundTrip({ ...prefs, start, lengthM, seed }),
   });
+
+  const attemptAvoiding = (candidate: Candidate, heading: number, avoid: AvoidArea[]): Attempt => {
+    // Going round busy roads adds distance, so a loop that is long already gets a smaller ring.
+    const shrink = Math.min(1, Math.max(0.7, distanceM / (candidate.metrics.distanceM * AVOIDING_ADDS)));
+    const waypoints = ring(start, heading, firstAsk * shrink, ringPoints);
+    return {
+      recipe: `${candidate.recipe}, avoiding its busy roads`,
+      waypoints,
+      run: () => provider.through({ ...prefs, waypoints: [start, ...waypoints, start], avoid }),
+    };
+  };
 
   const attemptBypass = (candidate: Candidate): Attempt => {
     const waypoints = bypassFlaws(candidate);
@@ -142,9 +157,25 @@ export async function generateLoops(
     }
   }
 
+  /** Headings whose whole ring has roads nearby. All of them if that can't be found out. */
+  async function onLand(options: number[]): Promise<number[]> {
+    if (!provider.hasRoadNear) return options;
+    const rings = options.map((h) => ring(start, h, distanceM / TYPICAL_DETOUR, ringPoints));
+    try {
+      const near = await provider.hasRoadNear(rings.flat(), ROAD_WITHIN_M, bike);
+      const dry = options.filter((_, i) => near.slice(i * ringPoints, (i + 1) * ringPoints).every(Boolean));
+      return dry.length ? dry : options;
+    } catch (error) {
+      if (error instanceof RoutingError && error.kind === 'unauthorised') throw error;
+      return options;
+    }
+  }
+
   const firstCount = Math.ceil(maxCalls / 2);
-  const headings = Array.from({ length: firstCount }, (_, i) => (firstHeading + (360 * i) / firstCount) % 360);
   const firstAsk = strategy === 'ring' ? distanceM / TYPICAL_DETOUR : distanceM;
+  const compassPoints = Array.from({ length: 12 }, (_, i) => (firstHeading + 30 * i) % 360);
+  const usable = strategy === 'ring' ? await onLand(compassPoints) : compassPoints;
+  const headings = spreadHeadings(usable, firstCount);
   const first = await runAll(
     strategy === 'ring'
       ? headings.map((h) => attemptRing(h, firstAsk))
@@ -156,8 +187,9 @@ export async function generateLoops(
   const localRatio = ratios[Math.floor((ratios.length - 1) / 2)] ?? TYPICAL_DETOUR;
   const untried = nextHeadings(
     first.map((c, i) => ({ heading: headings[i]!, worth: c?.verdict.score ?? UNKNOWN_WORTH })),
+    usable,
   );
-  const second = first.slice(0, maxCalls - firstCount).map((candidate, i) => {
+  const second = first.slice(0, maxCalls - firstCount).flatMap((candidate, i): Attempt[] => {
     if (candidate) {
       const lengthM = candidate.metrics.distanceM;
       const wasteM = candidate.metrics.fingers.reduce((sum, f) => sum + f.wasteM, 0);
@@ -166,25 +198,56 @@ export async function generateLoops(
       const lasting = lastingProblems(candidate, target);
       // A detour often takes some busy or unpaved road with it, so a near miss is worth repairing.
       if (flawed && bypassedM > distanceM * 0.88 && lasting.every((r) => r.near)) {
-        return attemptBypass(candidate);
+        return [attemptBypass(candidate)];
+      }
+      const avoid = busySpots(candidate);
+      if (strategy === 'ring' && avoid.length && lasting.length && lasting.every((r) => r.traffic)) {
+        return [attemptAvoiding(candidate, headings[i]!, avoid)];
       }
       if (lasting.length === 0 && Math.abs(lengthM / distanceM - 1) > 0.08) {
         const resized = firstAsk * (distanceM / lengthM);
-        return strategy === 'ring'
-          ? attemptRing(headings[i]!, resized, ', resized')
-          : attemptEngine(i + 1, resized, ', resized');
+        return [
+          strategy === 'ring'
+            ? attemptRing(headings[i]!, resized, ', resized')
+            : attemptEngine(i + 1, resized, ', resized'),
+        ];
       }
     }
     const ask = distanceM / localRatio;
-    return strategy === 'ring'
-      ? attemptRing(untried.shift()!, ask)
-      : attemptEngine(firstCount + i + 1, ask);
+    if (strategy === 'engine') return [attemptEngine(firstCount + i + 1, ask)];
+    // Hemmed in by water, there may be no new direction left worth a call.
+    const heading = untried.shift();
+    return heading === undefined ? [] : [attemptRing(heading, ask)];
   });
   await runAll(second);
 
   const broken = failures.find((f) => f.kind !== 'no-route');
   if (candidates.length === 0 && broken) throw new RoutingError(broken.kind, broken.reason);
   return { candidates, failures, calls };
+}
+
+/** A ring point further than this from any road is in the sea, a lake or trackless hills. */
+const ROAD_WITHIN_M = 1_000;
+
+/** Measured on the test places: 15 to 25% more. */
+const AVOIDING_ADDS = 1.15;
+
+/** The `count` headings that lie furthest apart, starting from the first one given if it can. */
+export function spreadHeadings(options: number[], count: number): number[] {
+  if (options.length <= count) return options;
+  let best: number[] = [];
+  let bestGap = -1;
+  const choose = (chosen: number[], from: number) => {
+    if (chosen.length === count) {
+      const sorted = [...chosen].sort((a, b) => a - b);
+      const gap = Math.min(...sorted.map((h, i) => (sorted[(i + 1) % count]! - h + 360) % 360 || 360));
+      if (gap > bestGap) [best, bestGap] = [chosen, gap];
+      return;
+    }
+    for (let i = from; i < options.length; i++) choose([...chosen, options[i]!], i + 1);
+  };
+  choose([], 0);
+  return best;
 }
 
 /** What a direction counts for when its call failed: neither good nor bad. */
@@ -195,16 +258,44 @@ const UNKNOWN_WORTH = 40;
  * it gives a different ride, and is ranked by how those two turned out. Once the first wave has run
  * into the sea or the mountains, this keeps later calls away from them.
  */
-export function nextHeadings(tried: { heading: number; worth: number }[]): number[] {
+export function nextHeadings(tried: { heading: number; worth: number }[], usable?: number[]): number[] {
   const sorted = [...tried].sort((a, b) => a.heading - b.heading);
   return sorted
-    .map((from, i) => {
+    .flatMap((from, i) => {
       const to = sorted[(i + 1) % sorted.length]!;
       const gap = (to.heading - from.heading + 360) % 360 || 360;
-      return { heading: (from.heading + gap / 2) % 360, worth: from.worth + to.worth };
+      const middle = (from.heading + gap / 2) % 360;
+      const worth = from.worth + to.worth;
+      if (!usable) return [{ heading: middle, worth }];
+      // The usable direction nearest the middle, as long as it isn't one we have just been.
+      const [nearest] = usable
+        .filter((h) => (h - from.heading + 360) % 360 < gap && headingDifference(h, middle) < gap / 2 - 25)
+        .sort((a, b) => headingDifference(a, middle) - headingDifference(b, middle));
+      return nearest === undefined ? [] : [{ heading: nearest, worth }];
     })
     .sort((a, b) => b.worth - a.worth)
     .map((h) => h.heading);
+}
+
+/**
+ * Small blocks along each busy stretch. They stop a route from following the road, while the gaps
+ * between them still let it cross. Near the start there may be no other way out, so that part is left.
+ */
+export function busySpots({ route, metrics }: Pick<Candidate, 'route' | 'metrics'>): AvoidArea[] {
+  const along = distancesAlong(route.points);
+  const spots: AvoidArea[] = [];
+  for (const { fromM, toM } of metrics.busyStretches) {
+    if (toM - fromM < 500) continue;
+    const count = Math.max(1, Math.round((toM - fromM) / 700));
+    for (let k = 0; k < count; k++) {
+      const m = fromM + ((k + 0.5) * (toM - fromM)) / count;
+      if (m < 1_000 || m > metrics.distanceM - 1_000) continue;
+      const i = along.findIndex((d) => d >= m);
+      const [a, b] = [route.points[Math.max(0, i - 1)]!, route.points[i]!];
+      spots.push({ at: [(a.lon + b.lon) / 2, (a.lat + b.lat) / 2], radiusM: 15 });
+    }
+  }
+  return spots;
 }
 
 /** What would still be wrong with a loop once its length, narrow detours and footpaths were fixed. */

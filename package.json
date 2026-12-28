@@ -1,8 +1,8 @@
 {
-  "name": "bike-route-planner",
+  "name": "lanewise",
   "version": "0.1.0",
   "private": true,
-  "description": "Working title. Turns a plain-English request into real, rideable bike loops.",
+  "description": "Turns a plain-English request into real, rideable bike loops.",
   "type": "module",
   "engines": {
     "node": "^22.12.0 || ^24.0.0 || >=26.0.0"

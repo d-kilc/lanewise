@@ -1,6 +1,8 @@
 import { z } from 'zod';
+import { destination } from '../geo/geometry';
 import { RoutingError } from './types';
 import type {
+  AvoidArea,
   BikeType,
   EngineResult,
   FetchLike,
@@ -55,6 +57,15 @@ const Response = z.object({
     .min(1),
 });
 
+/** A point with no road in reach comes back as null, in the same order as asked. */
+const Snapped = z.object({ locations: z.array(z.object({ location: z.array(z.number()) }).nullable()) });
+
+/**
+ * How far to look for a road from each point. The hosted default is only 350 m, so a point that
+ * lands in a lake or a bay fails the whole route.
+ */
+const SNAP_M = 10_000;
+
 /** https://giscience.github.io/openrouteservice/api-reference/endpoints/directions/extra-info/waytype */
 const WAY_TYPE: Record<number, RoadClass> = {
   1: 'main',
@@ -84,6 +95,17 @@ const PROFILE: Record<BikeType, string> = {
 
 const STEEPNESS = { flat: 0, any: 1, hilly: 3 } as const;
 
+/** Each circle becomes a diamond around it, which is enough to block one road and small to send. */
+function polygons(avoid: AvoidArea[]): GeoJSON.MultiPolygon {
+  return {
+    type: 'MultiPolygon',
+    coordinates: avoid.map(({ at, radiusM }) => {
+      const corners = [0, 90, 180, 270, 0].map((bearing) => destination(at, bearing, radiusM));
+      return [corners.map(([lon, lat]) => [Number(lon.toFixed(6)), Number(lat.toFixed(6))])];
+    }),
+  };
+}
+
 export interface OrsOptions {
   apiKey: string;
   baseUrl?: string;
@@ -99,23 +121,31 @@ export function createOrs(options: OrsOptions): RoutingProvider {
     coordinates: (readonly [number, number])[],
     extraOptions: Record<string, unknown> = {},
   ): Promise<EngineResult> {
+    const body = await post(`directions/${PROFILE[prefs.bike]}/geojson`, {
+      coordinates,
+      radiuses: coordinates.map(() => SNAP_M),
+      elevation: true,
+      instructions: true, // carries the road names
+      preference: 'recommended',
+      extra_info: ['surface', 'waytype', 'waycategory', 'steepness', 'suitability'],
+      options: {
+        // Not steps: a start that snaps to a street beyond some steps then has no route at all.
+        // Steps are counted as walking when the loop is judged.
+        avoid_features: ['ferries', 'fords'],
+        profile_params: { weightings: { steepness_difficulty: STEEPNESS[prefs.hills] } },
+        ...extraOptions,
+      },
+    });
+    return parseOrs(body);
+  }
+
+  async function post(path: string, payload: unknown): Promise<string> {
     let response: Response;
     try {
-      response = await doFetch(`${baseUrl}/v2/directions/${PROFILE[prefs.bike]}/geojson`, {
+      response = await doFetch(`${baseUrl}/v2/${path}`, {
         method: 'POST',
         headers: { Authorization: options.apiKey, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          coordinates,
-          elevation: true,
-          instructions: true, // carries the road names
-          preference: 'recommended',
-          extra_info: ['surface', 'waytype', 'waycategory', 'steepness', 'suitability'],
-          options: {
-            avoid_features: ['ferries', 'steps', 'fords'],
-            profile_params: { weightings: { steepness_difficulty: STEEPNESS[prefs.hills] } },
-            ...extraOptions,
-          },
-        }),
+        body: JSON.stringify(payload),
         signal: AbortSignal.timeout(30_000),
       });
     } catch (error) {
@@ -131,17 +161,22 @@ export function createOrs(options: OrsOptions): RoutingProvider {
         : new RoutingError('unauthorised', 'openrouteservice rejected the API key');
     }
     if (response.status === 429) throw new RoutingError('rate-limited', 'openrouteservice minute limit reached');
-    if (response.status === 404 || response.status === 400) {
-      throw new RoutingError('no-route', `openrouteservice ${response.status}: ${body.slice(0, 200)}`);
+    if (response.status === 404) {
+      throw new RoutingError('no-route', `openrouteservice 404: ${body.slice(0, 200)}`);
+    }
+    // Our mistake, such as an option it doesn't accept. Calling that "no roads" would hide the bug.
+    if (response.status === 400) {
+      throw new RoutingError('bad-response', `openrouteservice 400: ${body.slice(0, 200)}`);
     }
     if (!response.ok) throw new RoutingError('unavailable', `openrouteservice ${response.status}`);
-    return parseOrs(body);
+    return body;
   }
 
   return {
     id: 'ors',
     attribution: '© openrouteservice by HeiGIT · Data © OpenStreetMap contributors',
-    through: ({ waypoints, ...prefs }) => call(prefs, waypoints as [number, number][]),
+    through: ({ waypoints, avoid = [], ...prefs }) =>
+      call(prefs, waypoints as [number, number][], avoid.length ? { avoid_polygons: polygons(avoid) } : {}),
     roundTrip: ({ start, lengthM, seed, ...prefs }) => {
       if (lengthM > ORS_ROUND_TRIP_MAX_M) {
         throw new RoutingError('no-route', 'openrouteservice loops are limited to 100 km');
@@ -150,17 +185,28 @@ export function createOrs(options: OrsOptions): RoutingProvider {
         round_trip: { length: Math.round(lengthM), points: 4, seed },
       });
     },
+    // Has its own daily quota, separate from routes.
+    async hasRoadNear(points, radiusM, bike) {
+      const body = await post(`snap/${PROFILE[bike]}/json`, { locations: points, radius: radiusM });
+      const parsed = Snapped.safeParse(parseJson(body));
+      if (!parsed.success || parsed.data.locations.length !== points.length) {
+        throw new RoutingError('bad-response', 'openrouteservice snapping answered in an unexpected shape');
+      }
+      return parsed.data.locations.map((location) => location !== null);
+    },
   };
 }
 
-export function parseOrs(body: string): EngineResult {
-  let json: unknown;
+function parseJson(body: string): unknown {
   try {
-    json = JSON.parse(body);
+    return JSON.parse(body);
   } catch {
     throw new RoutingError('bad-response', `openrouteservice did not return JSON: ${body.slice(0, 120)}`);
   }
-  const parsed = Response.safeParse(json);
+}
+
+export function parseOrs(body: string): EngineResult {
+  const parsed = Response.safeParse(parseJson(body));
   if (!parsed.success) throw new RoutingError('bad-response', parsed.error.message);
 
   const { geometry, properties } = parsed.data.features[0]!;

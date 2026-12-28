@@ -56,7 +56,34 @@ describe('BRouter', () => {
   });
 });
 
-describe('openrouteservice (documented shape only, not yet a real answer)', () => {
+describe('openrouteservice', () => {
+  it('reads a real recorded answer, matching its own distance', () => {
+    const { route, reported } = parseOrs(fixture('ors-bath.json'));
+    expect(route.edges).toHaveLength(route.points.length - 1);
+    expect(measure(route).distanceM).toBeCloseTo(reported.distanceM, -2);
+    expect(route.edges.filter((e) => e.name).length).toBeGreaterThan(100);
+    // It has one class for everything from B-roads to farm lanes.
+    expect(route.edges.some((e) => e.road === 'road')).toBe(true);
+  });
+
+  it('says which points have a road nearby', async () => {
+    const fetch = reply(JSON.stringify({ locations: [{ location: [-9.05, 53.27], snapped_distance: 12 }, null] }));
+    const ors = createOrs({ apiKey: 'test-key', fetch });
+    expect(await ors.hasRoadNear!([[-9.05, 53.27], [-9.14, 53.21]], 1_000, 'hybrid')).toEqual([true, false]);
+    // One answer for two points can't be matched up, so it must not be guessed at.
+    const short = createOrs({ apiKey: 'test-key', fetch: reply(JSON.stringify({ locations: [null] })) });
+    await expect(short.hasRoadNear!([[0, 0], [1, 1]], 1_000, 'hybrid')).rejects.toThrow(/unexpected shape/); // prettier-ignore
+  });
+
+  it('looks far enough for a road, and does not forbid steps', async () => {
+    const fetch = reply(fixture('ors-bath.json'));
+    await createOrs({ apiKey: 'test-key', fetch }).through(between);
+    const [, init] = (fetch.mock.calls as unknown as [string, RequestInit][])[0]!;
+    const body = JSON.parse(String(init.body)) as { radiuses: number[]; options: { avoid_features: string[] } };
+    expect(body.radiuses).toEqual([10_000, 10_000]);
+    expect(body.options.avoid_features).not.toContain('steps');
+  });
+
   it('reads road types, surfaces and names', () => {
     const { route, reported } = parseOrs(fixture('ors-documented-shape.json'));
     expect(route.edges.map((e) => e.road)).toEqual(['main', 'road', 'cycleway', 'cycleway']);
@@ -81,6 +108,7 @@ describe('openrouteservice (documented shape only, not yet a real answer)', () =
     [403, { 'x-ratelimit-remaining': '0' }, 'rate-limited'],
     [429, {}, 'rate-limited'],
     [404, {}, 'no-route'],
+    [400, {}, 'bad-response'],
     [503, {}, 'unavailable'],
   ])('turns status %i %o into "%s"', async (status, headers, kind) => {
     const engine = createOrs({ apiKey: 'test-key', fetch: reply('{}', status, headers) });
