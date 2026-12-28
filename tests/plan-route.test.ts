@@ -326,6 +326,29 @@ describe('changing a ride', () => {
     expect(events.map((e) => e.type).filter((t) => t !== 'step')).toEqual(['read', 'ride', 'about', 'explained']); // prettier-ignore
   });
 
+  it('needs no new part of the map for a shorter ride', async () => {
+    const asked: Record<'roads' | 'places', number[]> = { roads: [], places: [] };
+    const roads: HandlerParts['roads'] = {
+      attribution: '',
+      around: (_, reachM) => {
+        asked.roads.push(reachM);
+        return Promise.resolve({ refine: (route) => route, named: () => [] });
+      },
+    };
+    const places: HandlerParts['places'] = {
+      attribution: '',
+      around: (_, reachM) => {
+        asked.places.push(reachM);
+        return Promise.resolve([]);
+      },
+    };
+    const { refine } = await from({ roads, places });
+    expect(find(await refine('make it shorter'), 'ride')).toBeDefined();
+    expect(asked.roads).toHaveLength(2);
+    expect(asked.roads[1]).toBe(asked.roads[0]);
+    expect(asked.places[1]).toBe(asked.places[0]);
+  });
+
   it('leaves the ride alone when a stop can’t be added', async () => {
     const none = await from();
     const missing = find(await none.refine('add a castle'), 'problem')!.problem;

@@ -157,6 +157,28 @@ test('keeps the ride when a change makes no sense', async ({ page }) => {
   await expect(loops(page)).toHaveCount(3);
 });
 
+test('offers changes on a slow phone, where the browser reports several scrolls at once', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const Real = window.IntersectionObserver;
+    window.IntersectionObserver = class extends Real {
+      constructor(done: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        const late: IntersectionObserverEntry[] = [];
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        super((entries, self) => {
+          late.push(...entries);
+          clearTimeout(timer);
+          timer = setTimeout(() => done(late.splice(0), self), 1_500);
+        }, options);
+      }
+    };
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Utrecht', exact: true }).click();
+  await expect(page.getByLabel('Change loop A in your own words')).toBeVisible({ timeout: 10_000 });
+});
+
 test('saves a ride in the browser, and renames, opens and deletes it', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Save', exact: true }).click();

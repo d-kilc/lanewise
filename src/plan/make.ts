@@ -49,8 +49,9 @@ export async function makeRide(input: MakeInput): Promise<PlannedRide> {
   const targetM = changed?.targetM ?? distance.distanceM;
   const avoiding: Avoided[] = changed?.avoiding ?? plan.avoid.map((name) => ({ name, spots: [] }));
 
-  const refined = withRoadTypes(routing, roads, start, targetM);
-  const looking = places.around(start, reachableM(targetM), plan.stops).catch(() => null);
+  const areaM = Math.max(targetM, changed?.beforeM ?? 0);
+  const refined = withRoadTypes(routing, roads, start, areaM);
+  const looking = places.around(start, reachableM(areaM), plan.stops).catch(() => null);
 
   let found: Place[] | null = [];
   if (plan.stops.length) {

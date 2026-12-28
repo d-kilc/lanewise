@@ -2,11 +2,13 @@
 
 Lanewise turns a plain-English request, such as _"2 hours, mostly flat, quiet roads, coffee halfway"_, into real bike loops you can ride, shown on a map.
 
+**Try it: [lanewise-eta.vercel.app](https://lanewise-eta.vercel.app).** No account needed.
+
 ![The app showing "2 easy hours from Utrecht, flat and quiet": three loops on a map, a comparison table and a climb profile](docs/images/app-desktop.png)
 
-_A real request. The loops came from openrouteservice and OpenStreetMap a few seconds after it was typed._
+_One of the four saved examples. Its loops came from openrouteservice and OpenStreetMap, and Claude wrote the comparison._
 
-> **Status: built and tested with the real services, but not online yet.** You can type a request, compare loops, change them by chatting, download a GPX file and save rides. What is left is putting it online, and a dependable source of map data: the free server it uses now is often too busy.
+> **Status: online.** You can type a request, compare loops, change them by chatting, download a GPX file and save rides. The weak spot is the free map data server, which is often too busy. Then stops and some road types are missing, and the app says so.
 
 **Contents:** [What works today](#what-works-today) · [Using Lanewise](#using-lanewise) · [Architecture](#architecture) · [What happens to a request](#what-happens-to-a-request) · [How Claude is used](#how-claude-is-used) · [How a loop is made](#how-a-loop-is-made) · [How a ride is changed](#how-a-ride-is-changed) · [Stops and their descriptions](#stops-and-their-descriptions) · [How loops are judged](#how-loops-are-judged) · [Usage limits](#usage-limits) · [Place search](#place-search) · [When something fails](#when-something-fails) · [Privacy and security](#privacy-and-security) · [Run it yourself](#run-it-yourself) · [Testing](#testing) · [Evaluation](#evaluation) · [Key decisions](#key-decisions) · [Known limitations](#known-limitations) · [Credits](#credits)
 
@@ -24,7 +26,7 @@ _A real request. The loops came from openrouteservice and OpenStreetMap a few se
 | Changing a ride in your own words, with undo                   | **Built**                                             |
 | GPX download, and rides saved in the browser                   | **Built**. Not yet opened in a cycling app            |
 | Claude reading requests and changes, and comparing loops       | **Built**, and [measured](#evaluation)                |
-| A public address                                               | Next                                                  |
+| A public address                                               | **[Online](https://lanewise-eta.vercel.app)**         |
 | Design pass                                                    | **Done**                                              |
 | Evaluation set                                                 | **Done**, on two Claude models                        |
 
@@ -357,6 +359,7 @@ Each request spends real money, so every limit is checked on the server before t
 - **Retries count.** The Anthropic library's own retries are switched off, so every call passes through the limits.
 - **Costs are never guessed low.** A reservation counts each byte of text as a whole token. If a call times out, its full reservation stays spent, because it may still be billed.
 - **Saved answers are free.** Places, town centres, routes and road types are remembered for a day to a week, and only calls that really go out are counted. All but the routes are also kept in Redis, compressed, so every copy of the app can use them.
+- **Map areas come in a few sizes.** Rides of 32 and 33 km from the same place then share one saved answer, and a shorter version of a ride uses the area that was looked up for it.
 - **Saved answers can't crowd out the counters.** Both live in the same small database, so only 25 MB may be added a day. That keeps it below its limit, and the counters working.
 
 When a limit is reached, the app says which one and when to come back. The examples keep working, because they are ordinary files.
@@ -465,6 +468,17 @@ The app is set up for [Vercel](https://vercel.com) with an [Upstash](https://ups
 [`vercel.json`](vercel.json) runs the server part in Ohio (`cle1`), next to the database. If yours is elsewhere, change it to match, because every paid call checks the limits first.
 
 Without a database, a visitor secret or a Claude key, the live app shows its examples and refuses to plan. That is on purpose.
+
+### What it costs to run
+
+| Service                       | Cost                  | At its limit                                                                             |
+| ----------------------------- | --------------------- | ---------------------------------------------------------------------------------------- |
+| Vercel, Hobby plan            | Free                  | The site can be paused until the owner resumes it. This plan isn't charged for extra use |
+| Upstash, Free plan            | Free                  | Planning stops if the limits can't be checked                                            |
+| openrouteservice and map data | Free                  | The app stops at 80% of the daily quota                                                  |
+| Claude                        | About $0.03 a request | The app stops at $2 a day, and a monthly limit in the Claude Console sits behind that    |
+
+So Claude is the only running cost. The example rides use none of it.
 
 ## Testing
 

@@ -371,7 +371,8 @@ function useReached(
   const [reached, setReached] = useState(false);
   useEffect(() => {
     if (!target.current) return;
-    const observer = new IntersectionObserver(([entry]) => setReached(entry!.isIntersecting), {
+    // A slow phone reports several changes at once, oldest first. Only the last one still holds.
+    const observer = new IntersectionObserver((entries) => setReached(entries.at(-1)!.isIntersecting), {
       root: scroller.current,
       rootMargin: '0px 0px -45% 0px',
     });

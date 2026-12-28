@@ -7,7 +7,7 @@ Never paste keys into a chat or commit them. They go in `.env.local`, which Git 
 - [x] **Claude key**
 - [x] **Upstash database**
 - [x] **Vercel account**
-- [ ] **Put it online.** Import the repository in Vercel. The steps are in the README under "Putting it online".
+- [x] **Put it online**, at [lanewise-eta.vercel.app](https://lanewise-eta.vercel.app)
 - [x] **Monthly spend limit**, set under [Spend limits](https://platform.claude.com/spending/spend-limits) in the Claude Console
 - [ ] **Choose the Claude model.** The README compares Opus and Haiku under "Evaluation". Opus is the default. To switch, set `CLAUDE_MODEL`.
 - [ ] **Decide on map data.** The free server is often too busy. A private copy of the world map would cost a few dollars a month.
@@ -17,8 +17,10 @@ Never paste keys into a chat or commit them. They go in `.env.local`, which Git 
 ## Once it is online
 
 - [ ] Check the whole path on a computer and a phone: request, change, stop, GPX
-- [ ] Check that the limits hold there, and that the log has no words, places or addresses in it
-- [ ] Add the live link to the README, and retake its pictures
+- [x] Check that the limits hold there
+- [ ] Read the live log in Vercel, to see that it has no words, places or addresses in it
+- [x] Add the live link to the README
+- [ ] Retake the README's pictures of a changed ride
 
 ## Done
 

@@ -87,13 +87,25 @@ function chooseAssistant(env: ReturnType<typeof readEnv>, production: boolean): 
   return production ? null : createStandIn();
 }
 
+/**
+ * Rounds an area up to one of a few sizes, each a quarter wider than the last. Without this, a ride of 32 km and
+ * one of 33 km from the same place would each need an answer of their own from a server that is often busy.
+ */
+export function areaSize(reachM: number): number {
+  let size = 4_000;
+  while (size < reachM) size *= 1.25;
+  return Math.round(size);
+}
+
 /** Each index holds every bigger road for miles around, so only a few are kept. */
 function rememberedRoads(roads: RoadSource): RoadSource {
   const remember = rememberInMemory<RoadIndex>({ max: 6, ttlMs: DAY_MS });
   return {
     attribution: roads.attribution,
-    around: (centre, reachM) =>
-      remember(`${centre.join(',')}|${Math.round(reachM)}`, () => roads.around(centre, reachM)),
+    around: (centre, reachM) => {
+      const areaM = areaSize(reachM);
+      return remember(`${centre.join(',')}|${areaM}`, () => roads.around(centre, areaM));
+    },
   };
 }
 
@@ -103,9 +115,10 @@ function rememberedPlaces(places: PlaceFinder, shared: SharedText | null): Place
   return {
     attribution: places.attribution,
     around: (centre, reachM, wanted) => {
+      const areaM = areaSize(reachM);
       const kinds = wanted.map((w) => `${w.kind}:${w.name?.toLowerCase() ?? ''}`).sort();
-      return remember([centre.join(','), Math.round(reachM / 1_000), ...new Set(kinds)].join('|'), () =>
-        places.around(centre, reachM, wanted),
+      return remember([centre.join(','), areaM, ...new Set(kinds)].join('|'), () =>
+        places.around(centre, areaM, wanted),
       );
     },
   };

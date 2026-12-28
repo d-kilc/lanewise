@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readEnv } from '../src/server/env';
+import { areaSize } from '../src/server/parts';
 import { visitorId } from '../src/server/visitor';
 
 const SECRET = 'a-test-secret-that-is-long-enough-to-use';
@@ -53,5 +54,15 @@ describe('the app’s limits', () => {
 
   it('count in memory during development', async () => {
     await expect(reserve({ NODE_ENV: 'development' })).resolves.toBeDefined();
+  });
+});
+
+describe('the area looked up on the map', () => {
+  it('comes in a few sizes, so that rides of nearly the same length share one', () => {
+    expect(areaSize(10_900)).toBe(areaSize(11_300));
+    for (const reachM of [500, 4_000, 9_999, 34_000]) {
+      expect(areaSize(reachM)).toBeGreaterThanOrEqual(reachM);
+      expect(areaSize(reachM)).toBeLessThanOrEqual(Math.max(4_000, reachM * 1.25));
+    }
   });
 });

@@ -5,7 +5,7 @@ import type { LoopMetrics } from '../loops/metrics';
 import type { Rejection } from '../loops/score';
 import { sameRoad } from '../roads/names';
 import { BIKE_TYPES } from '../routing/types';
-import { METRES_PER_MILE, MAX_DISTANCE_M, MIN_DISTANCE_M } from './length';
+import { METRES_PER_MILE, MAX_DISTANCE_M, MIN_DISTANCE_M, plannedDistance } from './length';
 import { RidePlan, STOP_KINDS } from './plan';
 import { LETTERS } from './result';
 
@@ -96,6 +96,8 @@ export interface Changed {
   avoiding: Avoided[];
   /** Length to aim for. The loop's own if that wasn't to change. */
   targetM: number | null;
+  /** Length the ride before was planned for, whose map area is saved already. 0 for a new start. */
+  beforeM: number;
   /** True to keep the loop's shape. A flatter ride or a new start needs different roads. */
   keepShape: boolean;
   /** Where to keep off this time only, to find quieter roads. */
@@ -185,6 +187,7 @@ export function applyChange(from: RideFrom, change: RideChange, speedKmh: number
     loop,
     avoiding: [...kept, ...avoid].slice(-8),
     targetM: sameLength ? loop.distanceM : null,
+    beforeM: change.start ? 0 : plannedDistance(plan, speedKmh).distanceM,
     keepShape:
       !change.start && change.towards === 'same' && (change.hills === 'same' || change.hills === 'any'),
     busy: change.roads === 'quieter' ? loop.busy : [],
