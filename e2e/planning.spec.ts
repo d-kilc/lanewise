@@ -179,6 +179,41 @@ test('offers changes on a slow phone, where the browser reports several scrolls 
   await expect(page.getByLabel('Change loop A in your own words')).toBeVisible({ timeout: 10_000 });
 });
 
+test('keeps the change box steady on a phone while the request is typed or scrolled', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'phone', 'Only a phone hides the change box');
+  // An iPhone in Safari. Here the results start close to where the change box comes in.
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto('/');
+  await expect(loops(page).first()).toBeAttached();
+  /** How often the change box came or went since the last time this was asked. */
+  const flips = await page.evaluateHandle(() => {
+    let count = 0;
+    const bar = document.querySelector('form[aria-label^="Change loop"]')!.parentElement!;
+    new MutationObserver((all) => (count += all.length)).observe(bar, { attributeFilter: ['data-early'] });
+    return () => count - (count = 0);
+  });
+  const settle = async () => {
+    await still(page);
+    await page.waitForTimeout(500);
+    return flips.evaluate((f) => f());
+  };
+
+  // Wherever the results stop, the box comes in once at most.
+  for (let y = 0; y < 200; y += 40) {
+    await page.getByRole('main').evaluate((main, top) => {
+      main.querySelector('h1')!.closest('header')!.parentElement!.scrollTop = top;
+    }, y);
+    expect(await settle(), `scrolled by ${y}`).toBeLessThanOrEqual(1);
+  }
+
+  await page.getByLabel('Describe your ride').tap();
+  expect(await settle()).toBeLessThanOrEqual(2);
+  await page.keyboard.type('50 km from Bath, flat and quiet, with a stop for coffee halfway around');
+  expect(await settle()).toBeLessThanOrEqual(1);
+});
+
 test('saves a ride in the browser, and renames, opens and deletes it', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Save', exact: true }).click();

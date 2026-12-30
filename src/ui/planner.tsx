@@ -94,7 +94,7 @@ export function Planner({
 
   const { snap, setSnap, coveredPx, panel, handle } = useSheet();
   const { scroller, follow, release } = useFollow(results);
-  const resultsInView = useReached(results, scroller, listOpen);
+  const resultsInView = useReached(results, panel, listOpen);
   const toResults = () => {
     setSnap('half');
     if (phone) follow();
@@ -361,10 +361,13 @@ function useFollow(results: RefObject<HTMLElement | null>) {
   return { scroller, follow, release };
 }
 
-/** True once `target` has come up past the middle of `scroller`. */
+/**
+ * True once `target` has come up past the middle of `frame`. What this shows or hides must not resize
+ * `frame`, or that would undo the answer, and the two would flicker back and forth without end.
+ */
 function useReached(
   target: RefObject<HTMLElement | null>,
-  scroller: RefObject<HTMLElement | null>,
+  frame: RefObject<HTMLElement | null>,
   /** Watches again when this changes, because the target may be another element by then. */
   again: unknown,
 ): boolean {
@@ -373,12 +376,12 @@ function useReached(
     if (!target.current) return;
     // A slow phone reports several changes at once, oldest first. Only the last one still holds.
     const observer = new IntersectionObserver((entries) => setReached(entries.at(-1)!.isIntersecting), {
-      root: scroller.current,
+      root: frame.current,
       rootMargin: '0px 0px -45% 0px',
     });
     observer.observe(target.current);
     return () => observer.disconnect();
-  }, [target, scroller, again]);
+  }, [target, frame, again]);
   return reached;
 }
 
