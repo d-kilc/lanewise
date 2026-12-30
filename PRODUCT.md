@@ -52,7 +52,9 @@ Claude never supplies a geographic fact. It reads the request and explains the r
 
 ## Evidence on Hand
 
-- Real generated loops for Bath, Utrecht, Girona and Boulder, from `npm run loops`.
+- The live app, at [lanewise-eta.vercel.app](https://lanewise-eta.vercel.app).
+- Real generated loops for Bath, Utrecht, Girona and Boulder, in `public/examples`.
+- A measured evaluation of how well requests are understood, in `evals/results`.
 - No testimonials, user numbers or press. Don't invent any.
 
 ## Product Principles

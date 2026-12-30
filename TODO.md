@@ -30,3 +30,5 @@ Never paste keys into a chat or commit them. They go in `.env.local`, which Git 
 - [x] Run the limit tests on Upstash itself
 - [x] Share saved answers between copies of the app
 - [x] Check GPX files against the official GPX 1.1 definition
+- [x] Stop the change box flickering on phones
+- [x] Describe how the app works in `docs/ARCHITECTURE.md`
